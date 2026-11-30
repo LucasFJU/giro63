@@ -12,6 +12,8 @@ export async function mountInstagram(app,{db,requireUser,editor,checkCsrf,dataDi
  const storage=providedStorage||instagramStorage({directory:dataDir+'/instagram'}),meta=providedMeta||metaClient();
  const processQueue=()=>runInstagram(db,{storage,readImage,meta,secret});
  app.locals.kickInstagram=()=>{if(background){const task=processQueue().catch(()=>{});waitUntil(task);}};
+ const configId=process.env.INSTAGRAM_UNIFIED_CONFIG_ID;
+ const configured=!!(process.env.INSTAGRAM_APP_ID&&process.env.INSTAGRAM_APP_SECRET&&(!configId||(/^\d+$/.test(configId)&&/^\d+$/.test(process.env.INSTAGRAM_BUSINESS_ID||''))));
  const callback=async()=>{const settings=await socialSettings(db);const url=new URL(settings.public_url);if(url.protocol!=='https:')throw Error('Configure a URL pública HTTPS antes da conexão.');return url.origin+'/integracoes/instagram/callback';};
  async function article(req,res){const id=Number(req.params.id);if(!Number.isSafeInteger(id))return null;const a=await socialArticle(db,id);if(!a||a.archived_at||a.deleted_at||!['review','published'].includes(a.status)){res.status(409).render('error',{title:'Matéria indisponível',message:'Prepare Instagram apenas para matérias em revisão ou publicadas.'});return null;}if(res.locals.user.role!=='editor'&&a.author_id!==res.locals.user.id){res.sendStatus(403);return null;}return a;}
  const editorPage=async(req,res,error='')=>{
@@ -27,7 +29,7 @@ export async function mountInstagram(app,{db,requireUser,editor,checkCsrf,dataDi
   const settings=await socialSettings(db),connection=await db.prepare("SELECT username,account_type,expires_at,updated_at FROM instagram_connection WHERE id='main'").get();
   const q=String(req.query.q||'').trim().slice(0,100),page=Math.min(100000,Math.max(1,Math.floor(Number(req.query.page)||1))),where="a.status IN ('published','review') AND a.archived_at='' AND a.deleted_at='' AND LOWER(a.title) LIKE ?",params=['%'+q.toLocaleLowerCase('pt-BR')+'%'];
   const total=Number((await db.prepare('SELECT count(*) n FROM articles a WHERE '+where).get(...params)).n),artArticles=await db.prepare('SELECT a.id,a.title,a.status,a.cover,a.updated_at,p.feed_path,p.error FROM articles a LEFT JOIN instagram_posts p ON p.article_id=a.id WHERE '+where+' ORDER BY a.updated_at DESC,a.id DESC LIMIT 20 OFFSET ?').all(...params,(page-1)*20);
-  res.render('instagram',{title:'Estúdio de artes',q,page,pages:Math.ceil(total/20),total,artArticles,error:'',socialSettings:settings,connection,callbackUrl:await callback().catch(()=>''),configured:!!(process.env.INSTAGRAM_APP_ID&&process.env.INSTAGRAM_APP_SECRET),socialLabels,items:await db.prepare('SELECT p.id,p.article_id,p.error,p.change_notice,p.cancelled,a.title,d.target,d.state,d.media_id,d.error AS delivery_error FROM instagram_posts p JOIN articles a ON a.id=p.article_id JOIN instagram_deliveries d ON d.post_id=p.id ORDER BY p.updated_at DESC LIMIT 40').all()});
+  res.render('instagram',{title:'Estúdio de artes',q,page,pages:Math.ceil(total/20),total,artArticles,error:'',socialSettings:settings,connection,callbackUrl:await callback().catch(()=>''),configured,socialLabels,items:await db.prepare('SELECT p.id,p.article_id,p.error,p.change_notice,p.cancelled,a.title,d.target,d.state,d.media_id,d.error AS delivery_error FROM instagram_posts p JOIN articles a ON a.id=p.article_id JOIN instagram_deliveries d ON d.post_id=p.id ORDER BY p.updated_at DESC LIMIT 40').all()});
  });
  app.post('/admin/instagram/config',requireUser,editor,checkCsrf,async(req,res)=>{
   const mode=String(req.body.mode);if(!['prepare','paused','auto'].includes(mode))return res.sendStatus(400);
@@ -39,9 +41,11 @@ export async function mountInstagram(app,{db,requireUser,editor,checkCsrf,dataDi
   req.session.flash=mode==='auto'?'Envio automático ativado para novas publicações elegíveis.':mode==='paused'?'Fila do Instagram pausada.':'Modo de preparação ativo. Nenhuma publicação automática será enviada.';res.redirect('/admin/instagram');
  });
  app.post('/admin/instagram/conectar',requireUser,editor,checkCsrf,async(req,res)=>{
-  if(!process.env.INSTAGRAM_APP_ID||!process.env.INSTAGRAM_APP_SECRET){req.session.flash='Configure o aplicativo Meta na Vercel antes de conectar.';return res.redirect('/admin/instagram');}
+  if(!configured){req.session.flash='Configure o aplicativo Meta na Vercel antes de conectar.';return res.redirect('/admin/instagram');}
   const state=randomBytes(32).toString('hex');await db.prepare('DELETE FROM instagram_oauth WHERE expires_at<?').run(Date.now());await db.prepare('INSERT INTO instagram_oauth(id,user_id,expires_at) VALUES(?,?,?)').run(createHash('sha256').update(state).digest('hex'),res.locals.user.id,Date.now()+600000);
-  const url=new URL('https://www.instagram.com/oauth/authorize');url.search=new URLSearchParams({client_id:process.env.INSTAGRAM_APP_ID,redirect_uri:await callback(),response_type:'code',scope:'instagram_business_basic,instagram_business_content_publish',state,enable_fb_login:'0'}).toString();res.redirect(url.href);
+  const url=new URL(configId?'https://www.facebook.com/dialog/oauth':'https://www.instagram.com/oauth/authorize');
+  const authorization=configId?{config_id:configId,prompt:'login'}:{scope:'instagram_business_basic,instagram_business_content_publish',enable_fb_login:'0'};
+  url.search=new URLSearchParams({client_id:process.env.INSTAGRAM_APP_ID,redirect_uri:await callback(),response_type:'code',state,...authorization}).toString();res.redirect(url.href);
  });
  // SameSite=Strict does not send the panel session on the cross-site callback.
  // One-use state is bound to the editor who initiated the connection in the DB.
@@ -50,11 +54,14 @@ export async function mountInstagram(app,{db,requireUser,editor,checkCsrf,dataDi
   const valid=await transaction(db,async()=>{const id=createHash('sha256').update(state).digest('hex'),row=await db.prepare("SELECT o.* FROM instagram_oauth o JOIN users u ON u.id=o.user_id WHERE o.id=? AND o.expires_at>? AND u.active=1 AND u.role='editor'").get(id,Date.now());if(!row)return null;const removed=await db.prepare('DELETE FROM instagram_oauth WHERE id=?').run(id);return removed.changes?row:null;});if(!valid)return res.sendStatus(400);
   try{
    if(req.query.error||!req.query.code)throw Error();const result=await meta.exchange(String(req.query.code),await callback()),profile=await meta.profile(result.access_token),accountId=String(profile.user_id||profile.id||'');
-   if(String(profile.username).toLowerCase()!=='port.algiro63'||profile.account_type!=='BUSINESS'||!/^\d+$/.test(accountId))throw Error();
-   await db.prepare("INSERT INTO instagram_connection(id,account_id,username,account_type,token_cipher,expires_at,updated_at) VALUES('main',?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET account_id=excluded.account_id,username=excluded.username,account_type=excluded.account_type,token_cipher=excluded.token_cipher,expires_at=excluded.expires_at,updated_at=excluded.updated_at").run(accountId,'port.algiro63','BUSINESS',sealToken(result.access_token,secret),Date.now()+Number(result.expires_in)*1000,new Date().toISOString());
-   await db.prepare("UPDATE settings SET value='prepare' WHERE key='instagram_mode'").run();await db.prepare("UPDATE settings SET value='https://www.instagram.com/port.algiro63/' WHERE key='instagram' AND value=''").run();await socialEvent(db,null,'Conexão empresarial @port.algiro63 autorizada pelo editor '+valid.user_id+'. Modo de preparação preservado.');
+   if(String(profile.username).toLowerCase()!=='portalgiro63'||profile.account_type!=='BUSINESS'||!/^\d+$/.test(accountId))throw Error();
+   const lifetime=Number(result.expires_in||0);
+   if(!Number.isFinite(lifetime)||lifetime<0||(!configId&&!lifetime))throw Error();
+   const expiresAt=lifetime?Date.now()+lifetime*1000:Date.UTC(9999,11,31);
+   await db.prepare("INSERT INTO instagram_connection(id,account_id,username,account_type,token_cipher,expires_at,updated_at) VALUES('main',?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET account_id=excluded.account_id,username=excluded.username,account_type=excluded.account_type,token_cipher=excluded.token_cipher,expires_at=excluded.expires_at,updated_at=excluded.updated_at").run(accountId,'portalgiro63','BUSINESS',sealToken(result.access_token,secret),expiresAt,new Date().toISOString());
+   await db.prepare("UPDATE settings SET value='prepare' WHERE key='instagram_mode'").run();await db.prepare("UPDATE settings SET value='https://www.instagram.com/portalgiro63/' WHERE key='instagram' AND value=''").run();await socialEvent(db,null,'Conexão empresarial @portalgiro63 autorizada pelo editor '+valid.user_id+'. Modo de preparação preservado.');
    res.render('instagram-connected',{title:'Instagram conectado'});
-  }catch{res.status(400).render('error',{title:'Conexão não concluída',message:'A conta precisa ser @port.algiro63, do tipo Empresa, com as permissões do aplicativo liberadas. Confira a configuração Meta e tente novamente no painel. Nenhuma credencial foi exibida.'});}
+  }catch{res.status(400).render('error',{title:'Conexão não concluída',message:'A conta precisa ser @portalgiro63, do tipo Empresa, com as permissões do aplicativo liberadas. Confira a configuração Meta e tente novamente no painel. Nenhuma credencial foi exibida.'});}
  });
  app.post('/admin/instagram/desconectar',requireUser,editor,checkCsrf,async(req,res)=>{await transaction(db,async()=>{await db.prepare("DELETE FROM instagram_connection WHERE id='main'").run();await db.prepare("UPDATE settings SET value='paused' WHERE key='instagram_mode'").run();});req.session.flash='Conexão removida do Giro63. Revogue também o acesso do aplicativo nas configurações do Instagram, se desejar.';res.redirect('/admin/instagram');});
  app.post('/admin/instagram/executar',requireUser,editor,checkCsrf,async(req,res)=>{const result=await processQueue();req.session.flash=result.message;res.redirect('/admin/instagram');});
