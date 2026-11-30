@@ -34,8 +34,8 @@ function twoLineSummary(text,preferredSize,maxWidth){
  throw Error('Resumo longo para a arte. Encurte o subtítulo para caber em duas linhas.');
 }
 const cardLayouts={
- feed:{height:1440,photo:730,tagX:64,tagY:705,textX:68,titleY:844,titleWidth:936,titleSize:64,leading:73,summaryY:1090,summarySize:30,footerLine:1247,markX:64,markY:1320,footerY:1343,siteX:1016},
- fallback:{height:1350,photo:640,tagX:64,tagY:615,textX:68,titleY:754,titleWidth:936,titleSize:64,leading:73,summaryY:1000,summarySize:30,footerLine:1157,markX:64,markY:1230,footerY:1253,siteX:1016},
+ feed:{height:1440,photo:730,tagX:64,tagY:705,textX:68,titleY:822,titleWidth:936,titleSize:64,leading:73,summaryY:1102,summarySize:30,footerLine:1247,markX:64,markY:1320,footerY:1343,siteX:1016},
+ fallback:{height:1350,photo:640,tagX:64,tagY:615,textX:68,titleY:732,titleWidth:936,titleSize:64,leading:73,summaryY:1012,summarySize:30,footerLine:1157,markX:64,markY:1230,footerY:1253,siteX:1016},
  story:{height:1920,photo:930,tagX:56,tagY:907,textX:64,titleY:1049,titleWidth:970,titleSize:62,leading:69,summaryY:1285,summarySize:34,footerLine:1615,markX:82,markY:1729,footerY:1755,siteX:998}
 };
 
@@ -49,10 +49,10 @@ async function renderGiroCard({image,headline,standfirst,category,x,y,format}){
  for(;size>=44;size-=2){
   titleLines=lines(headline,merriweather,size,titleWidth);
   lineHeight=Math.round(leading*size/titleSize);
-  if(titleLines.length*lineHeight<=summaryY-titleY-20)break;
+  if(titleLines.length*lineHeight<=summaryY-titleY-48)break;
  }
  if(size<44)throw Error('Título e resumo não cabem na arte. Ajuste os textos sociais.');
- const summaryTop=Math.min(summaryY,titleY+titleLines.length*lineHeight+(story?29:27));
+ const summaryTop=titleY+titleLines.length*lineHeight+48;
  const label=String(category).toLocaleUpperCase('pt-BR'),labelWidth=width(label,interBold,32);
  const tagWidth=Math.max(240,labelWidth+100);
  if(tagWidth>952)throw Error('Editoria longa para o selo.');
