@@ -20,15 +20,14 @@ function twoLineSummary(text,preferredSize,maxWidth){
  const words=String(text||'').trim().split(/\s+/);
  if(words.length<2)throw Error('Escreva um subtítulo com pelo menos duas palavras para ocupar duas linhas.');
  for(let size=preferredSize;size>=26;size-=2){
-  let best,smallestDifference=Infinity;
+  let best;
   for(let split=1;split<words.length;split++){
    const first=words.slice(0,split).join(' '),second=words.slice(split).join(' ');
    const firstWidth=width(first,inter,size);
    if(firstWidth>maxWidth)break;
    const secondWidth=width(second,inter,size);
    if(secondWidth>maxWidth)continue;
-   const difference=Math.abs(firstWidth-secondWidth);
-   if(difference<smallestDifference){best=[first,second];smallestDifference=difference;}
+   best=[first,second];
   }
   if(best)return {parts:best,size};
  }
