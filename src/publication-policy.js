@@ -5,8 +5,22 @@ export const pendingCodes=new Set(['PHOTO_REVIEW','SENSITIVE','TAGS','CITY_ABSEN
 export const parseCodes=value=>{try{const list=JSON.parse(value||'[]');return Array.isArray(list)&&list.every(x=>typeof x==='string')?list:['UNKNOWN_ALERT'];}catch{return ['UNKNOWN_ALERT'];}};
 export const splitIssues=codes=>({blockers:[...new Set(codes.filter(c=>!pendingCodes.has(c)))],pending:[...new Set(codes.filter(c=>pendingCodes.has(c)))]});
 export const contentHash=a=>createHash('sha256').update([a.title,a.summary,a.body,a.city].join('\n')).digest('hex');
+function numbers(text){
+ const matches=text.matchAll(/\d+(?:[.,]\d+)*(?:\s+(mil|milh(?:ão|ões)|bilh(?:ão|ões))\b)?/giu);
+ return new Set(Array.from(matches,([value,scale])=>{
+  const digits=value.replace(/\s.*$/s,'');
+  if(!/^\d+(?:,\d+)?$|^\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(digits))return value;
+  const unit=scale?.toLowerCase();
+  const decimals=unit==='mil'?3:unit?.startsWith('milh')?6:unit?.startsWith('bilh')?9:0;
+  const [whole,fraction='']=digits.replaceAll('.','').split(',');
+  const shifted=fraction.padEnd(decimals,'0');
+  const integer=(whole+shifted.slice(0,decimals)).replace(/^0+(?=\d)/,'');
+  const remainder=shifted.slice(decimals).replace(/0+$/,'');
+  return remainder?integer+','+remainder:integer;
+ }));
+}
 export function factIssues(text,source){
- const codes=[],numbers=t=>new Set((t.match(/\d+(?:[.,]\d+)*/g)||[])),known=numbers(source);
+ const codes=[],known=numbers(source);
  if([...numbers(text)].some(n=>!known.has(n)))codes.push('UNCONFIRMED_NUMBER');
  const normalize=t=>t.normalize('NFC').replace(/\s+/g,' ').trim().toLowerCase();
  const quotes=[...text.matchAll(/["“«]([^"”»]+)["”»]/g)].map(m=>normalize(m[1]));
