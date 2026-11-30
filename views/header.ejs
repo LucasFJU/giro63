@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title><%= title %> | <%= settings.name %></title>
+  <% if(typeof structuredData!=='undefined' && structuredData){ %><script type="application/ld+json"><%- JSON.stringify(structuredData).replace(/</g,'\\u003c') %></script><% } %>
   <meta name="description" content="<%= description %>">
   <% if(path==='/'){ %><link rel="stylesheet" href="/weather.css"><script src="/weather.js" defer></script><% } %>
   <meta name="theme-color" content="#ED521A">
