@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {transaction} from './postgres.js';
-import {sourceVersion,photoVersion,captionFor,articleLink,digest,eligibility,socialImageReady} from './instagram-content.js';
+import {sourceVersion,photoVersion,captionFor,publicCaption,articleLink,digest,eligibility,socialImageReady} from './instagram-content.js';
 import {renderInstagramArt} from './instagram-art.js';
 import {unsealToken} from './instagram-meta.js';
 export async function socialEvent(db,postId,message){await db.prepare('INSERT INTO instagram_events(id,post_id,created_at,message) VALUES(?,?,?,?)').run(randomUUID(),postId,new Date().toISOString(),message.slice(0,1000));}
@@ -29,7 +29,7 @@ export async function syncInstagramArticle(db,id,{becamePublished=false,userId=n
   await socialEvent(db,postId,'Preparação criada; não equivale a autorização de envio.');return db.prepare('SELECT * FROM instagram_posts WHERE id=?').get(postId);
  };return inTransaction?action():transaction(db,action);
 }
-export const instagramArtAssetVersion=post=>digest(JSON.stringify(['art-v9-giro63-gradient',post.source_version,post.headline,post.standfirst,post.photo_x,post.photo_y]));
+export const instagramArtAssetVersion=post=>digest(JSON.stringify(['art-v10-portalgiro63',post.source_version,post.headline,post.standfirst,post.photo_x,post.photo_y]));
 export async function prepareInstagramArt(db,post,storage,readImage){
  const a=await socialArticle(db,post.article_id);if(!a||!a.cover)throw Error('Escolha uma imagem de capa para preparar as artes. A autorização para envio é conferida separadamente.');
  if(a.archived_at||a.deleted_at||!['review','published'].includes(a.status))throw Error('Esta matéria não está disponível para preparação.');
@@ -73,7 +73,7 @@ export async function runInstagram(db,{storage,readImage,meta,secret,allowPublis
      let id=d.container_id;
      if(!id){const file=d.target==='story'?post.story_path:d.ratio==='4:5'?post.fallback_path:post.feed_path;const url=await storage.signedUrl(file);const current=await socialArticle(db,a.id),latest=await db.prepare('SELECT * FROM instagram_posts WHERE id=?').get(post.id);if(eligibility(current,latest,(await socialSettings(db)).instagram_mode,connection,now)||JSON.stringify([latest.art_template,latest.caption,latest.headline,latest.standfirst,latest.photo_x,latest.photo_y])!==JSON.stringify([post.art_template,post.caption,post.headline,post.standfirst,post.photo_x,post.photo_y]))continue;
       await db.prepare("UPDATE instagram_deliveries SET state='creating',attempts=attempts+1,updated_at=? WHERE post_id=? AND target=?").run(new Date(now).toISOString(),post.id,d.target);
-      const created=await meta.create({accountId:connection.account_id,token,url,caption:post.caption,target:d.target,alt:a.cover_alt});if(!/^\d+$/.test(String(created.id)))throw Error('Resposta inválida da Meta.');id=String(created.id);
+      const created=await meta.create({accountId:connection.account_id,token,url,caption:publicCaption(post.caption),target:d.target,alt:a.cover_alt});if(!/^\d+$/.test(String(created.id)))throw Error('Resposta inválida da Meta.');id=String(created.id);
       await db.prepare("UPDATE instagram_deliveries SET container_id=?,state='ready' WHERE post_id=? AND target=?").run(id,post.id,d.target);
      }
      if(Date.now()>deadline-15000)break;

@@ -4,7 +4,7 @@ import {initializeInstagram} from './instagram-schema.js';
 import {instagramStorage} from './instagram-storage.js';
 import {metaClient,sealToken} from './instagram-meta.js';
 import {syncInstagramArticle,prepareInstagramArt,instagramArtAssetVersion,runInstagram,socialArticle,socialSettings,socialEvent} from './instagram-jobs.js';
-import {articleLink,photoVersion,sourceVersion,socialImageReady,eligibility} from './instagram-content.js';
+import {articleLink,photoVersion,sourceVersion,socialImageReady,eligibility,publicCaption} from './instagram-content.js';
 import {authorizeWorkflow} from './workflow-auth.js';
 export const socialLabels={prepared:'Preparado',waiting:'Aguardando liberação',creating:'Preparando envio',ready:'Na fila',publishing:'Enviando',published:'Publicado',error:'Erro',uncertain:'Conferir no Instagram',cancelled:'Cancelado'};
 export async function mountInstagram(app,{db,requireUser,editor,checkCsrf,dataDir,readImage,secret,background=false,waitUntil,storage:providedStorage,meta:providedMeta}){
@@ -23,7 +23,7 @@ export async function mountInstagram(app,{db,requireUser,editor,checkCsrf,dataDi
    const protectedDelivery=await db.prepare("SELECT target FROM instagram_deliveries WHERE post_id=? AND state IN ('published','publishing','uncertain') LIMIT 1").get(post.id);
    if(!protectedDelivery){try{await prepareInstagramArt(db,post,storage,readImage);post=await db.prepare('SELECT * FROM instagram_posts WHERE id=?').get(post.id);}catch{error='Não foi possível atualizar as artes anteriores. Confira os textos e clique em Salvar e gerar artes.';}}
   }
-  res.render('instagram-edit',{title:'Instagram da matéria',article:a,post:req.method==='POST'&&req.path.endsWith('/salvar')&&post?{...post,...Object.fromEntries(['caption','headline','standfirst','rights_note','photo_x','photo_y'].filter(k=>typeof req.body[k]==='string').map(k=>[k,req.body[k]]))}:post,error,link:articleLink(a,settings.public_url||'https://giro63.vercel.app'),deliveries:post?await db.prepare('SELECT * FROM instagram_deliveries WHERE post_id=? ORDER BY target').all(post.id):[],socialLabels,blocked:post?eligibility(a,post,settings.instagram_mode,connection):'',stale:post&&post.source_version!==sourceVersion(a),rightsValid:post&&post.rights_version===photoVersion(a),events:post?await db.prepare('SELECT created_at,message FROM instagram_events WHERE post_id=? ORDER BY created_at DESC LIMIT 10').all(post.id):[]});
+  res.render('instagram-edit',{title:'Instagram da matéria',article:a,publicCaption,post:req.method==='POST'&&req.path.endsWith('/salvar')&&post?{...post,...Object.fromEntries(['caption','headline','standfirst','rights_note','photo_x','photo_y'].filter(k=>typeof req.body[k]==='string').map(k=>[k,req.body[k]]))}:post,error,link:articleLink(a,settings.public_url||'https://giro63.vercel.app'),deliveries:post?await db.prepare('SELECT * FROM instagram_deliveries WHERE post_id=? ORDER BY target').all(post.id):[],socialLabels,blocked:post?eligibility(a,post,settings.instagram_mode,connection):'',stale:post&&post.source_version!==sourceVersion(a),rightsValid:post&&post.rights_version===photoVersion(a),events:post?await db.prepare('SELECT created_at,message FROM instagram_events WHERE post_id=? ORDER BY created_at DESC LIMIT 10').all(post.id):[]});
  };
  app.get('/admin/instagram',requireUser,editor,async(req,res)=>{
   const settings=await socialSettings(db),connection=await db.prepare("SELECT username,account_type,expires_at,updated_at FROM instagram_connection WHERE id='main'").get();
@@ -85,7 +85,7 @@ export async function mountInstagram(app,{db,requireUser,editor,checkCsrf,dataDi
  app.post('/admin/noticias/:id/instagram/salvar',requireUser,checkCsrf,async(req,res)=>{
   const a=await article(req,res);if(!a)return;const post=await db.prepare('SELECT * FROM instagram_posts WHERE article_id=?').get(a.id);if(!post)return res.sendStatus(404);
   const template='navy';
-  const caption=String(req.body.caption||'').trim(),headline=String(req.body.headline||'').trim(),standfirst=String(req.body.standfirst||'').trim(),x=Number(req.body.photo_x),y=Number(req.body.photo_y),note=String(req.body.rights_note||'').trim().slice(0,2000);
+  const caption=publicCaption(req.body.caption).trim(),headline=String(req.body.headline||'').trim(),standfirst=String(req.body.standfirst||'').trim(),x=Number(req.body.photo_x),y=Number(req.body.photo_y),note=String(req.body.rights_note||'').trim().slice(0,2000);
   if(!caption||caption.length>2200||!headline||headline.length>180||!standfirst||standfirst.length>500||!Number.isInteger(x)||x<0||x>100||!Number.isInteger(y)||y<0||y>100){res.status(400);return editorPage(req,res,'Confira os textos, o limite de 2.200 caracteres e o enquadramento.');}
   if(req.body.social_rights==='on'&&(res.locals.user.role!=='editor'||note.length<20||!socialImageReady(a))){res.status(400);return editorPage(req,res,'A autorização social exige editor, foto elegível e uma referência de pelo menos 20 caracteres.');}
   try{await transaction(db,async()=>{

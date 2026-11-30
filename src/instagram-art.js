@@ -44,7 +44,7 @@ async function renderGiroCard({image,headline,standfirst,category,x,y,format}){
  const layout=cardLayouts[format],story=format==='story';
  if(!layout)throw Error('Formato inválido.');
  const {height,photo,tagX,tagY,textX,titleY,titleWidth,titleSize,leading,summaryY,summarySize,footerLine,markX,markY,footerY,siteX}=layout;
- const ink='#fbfcfe',muted='#d8e4ec',site='giro63.com.br';
+ const ink='#fbfcfe',muted='#d8e4ec',site='portalgiro63.com.br';
  const summary=twoLineSummary(standfirst,summarySize,952);
  let titleLines,size=titleSize,lineHeight;
  for(;size>=44;size-=2){
