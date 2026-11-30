@@ -86,11 +86,13 @@ test('prepara matéria publicada sem licença social e mantém crédito apenas n
  }finally{f.close();}
 });
 
-test('dois modelos mantêm dimensões, rejeitam modelos inválidos e preservam faixa livre do story',async()=>{
+test('modelo azul preserva dimensões e faixa livre do story em preparações novas e antigas',async()=>{
  const image=readFileSync(new URL('../public/images/palmas.jpg',import.meta.url));
  for(const template of ['navy','light'])for(const [format,height] of [['feed',1440],['fallback',1350],['story',1920]]){
  const output=await renderInstagramArt({image,headline:'Informação que aproxima o Tocantins',standfirst:'Resumo editorial com fatos verificados.',category:'Cidades',template,format});
  const meta=await sharp(output).metadata();assert.equal(meta.width,1080);assert.equal(meta.height,height);
+ const [r,g,b]=await sharp(output).extract({left:10,top:height-10,width:1,height:1}).raw().toBuffer();
+ assert.ok(b>g&&g>r,'painel azul nos três formatos, inclusive para preparações antigas');
  if(format==='story'){const sample=await sharp(await sharp(output).extract({left:200,top:1485,width:600,height:100}).toBuffer()).stats();assert.ok(sample.channels.slice(0,3).every(c=>c.stdev<12),'área reservada sem texto ou botão');}
  }
  await assert.rejects(renderInstagramArt({image,template:'invalido'}),/Modelo inválido/);

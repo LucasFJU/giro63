@@ -1,26 +1,63 @@
 import sharp from 'sharp';
 import {create} from 'fontkit';
 import {readFileSync} from 'node:fs';
-const root=new URL('../public/',import.meta.url),serif=create(readFileSync(new URL('fonts/source-serif-4-latin-600-normal.woff2',root))),sans=create(readFileSync(new URL('fonts/source-sans-3-latin-400-normal.woff2',root))),bold=create(readFileSync(new URL('fonts/source-sans-3-latin-700-normal.woff2',root)));
-const logo=readFileSync(new URL('images/giro63-logo-branca.webp',root));
+import {fitGeometry} from '../public/crop-geometry.js';
+const root=new URL('../public/',import.meta.url);
 const width=(text,font,size)=>font.layout(text).glyphs.reduce((sum,g)=>sum+g.advanceWidth,0)*size/font.unitsPerEm;
 function lines(text,font,size,maxWidth){const result=[];let line='';for(const word of String(text).replace(/\s+/g,' ').trim().split(' ')){if(width(word,font,size)>maxWidth)throw Error('Palavra muito longa para a arte. Ajuste o título social.');if(line&&width(line+' '+word,font,size)>maxWidth){result.push(line);line=word;}else line=line?line+' '+word:word;}if(line)result.push(line);return result;}
 function paths(text,font,size,x,y,color){const run=font.layout(text),scale=size/font.unitsPerEm;let cursor=x,out='';for(let i=0;i<run.glyphs.length;i++){const p=run.positions[i];out+='<path fill="'+color+'" transform="translate('+(cursor+p.xOffset*scale)+' '+(y-p.yOffset*scale)+') scale('+scale+' '+(-scale)+')" d="'+run.glyphs[i].path.toSVG()+'"/>';cursor+=p.xAdvance*scale;}return out;}
-export async function renderInstagramArt(options){const template=options.template==='overlay'?'navy':options.template||'navy';if(!['navy','light'].includes(template))throw Error('Modelo inválido.');return renderEditorial({...options,x:options.x??50,y:options.y??50,format:options.format||'feed',site:options.site||'giro63.vercel.app',template});}
-async function renderEditorial({image,headline,standfirst,category,x,y,format,site,template}){
- const height=format==='story'?1920:format==='fallback'?1350:1440,light=template==='light',bg=light?'#fbfaf7':'#102a43',ink=light?'#102a43':'#ffffff',footer=format==='story'?1680:height-78;
- const shift=format==='story'?50:0,titleTop=790+shift,maxWidth=920;let size,titleLines,summaryLines=lines(standfirst,sans,30,maxWidth);
- if(summaryLines.length>4)throw Error('Resumo longo para a arte. Ajuste o resumo social.');
- for(size=78;size>=48;size-=2){titleLines=lines(headline,serif,size,maxWidth);if(titleTop+size+titleLines.length*size*1.1+20+summaryLines.length*39+28<(format==='story'?1430:footer-36))break;}
- if(size<48)throw Error('Título e resumo não cabem na arte. Ajuste os textos sociais.');
- const original=await sharp(image,{limitInputPixels:25e6}).rotate().toBuffer({resolveWithObject:true}),scale=Math.max(1080/original.info.width,(900+shift)/original.info.height),w=Math.ceil(original.info.width*scale),h=Math.ceil(original.info.height*scale);
- const photo=await sharp(original.data).resize(w,h).extract({left:Math.round((w-1080)*x/100),top:Math.round((h-900-shift)*y/100),width:1080,height:900+shift}).toBuffer();
- let svg='<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="'+height+'"><defs><linearGradient id="panel" x1="0" y1="0" x2="1" y2="1"><stop stop-color="'+bg+'"/><stop offset="1" stop-color="'+(light?'#eee8dc':'#041e30')+'"/></linearGradient></defs><path d="M0 '+(625+shift)+' Q65 '+(570+shift)+' 180 '+(602+shift)+' L970 '+(739+shift)+' Q1080 '+(757+shift)+' 1080 '+(860+shift)+' V'+height+' H0 Z" fill="url(#panel)"/><path d="M0 '+(625+shift)+' Q65 '+(570+shift)+' 180 '+(602+shift)+' L970 '+(739+shift)+' Q1080 '+(757+shift)+' 1080 '+(860+shift)+'" fill="none" stroke="#ed521a" stroke-width="5"/><path d="M1080 1040 Q880 1110 910 1250 L1080 970" fill="'+(light?'#dce6ec':'#103c59')+'"/><path d="M820 '+height+' Q920 '+(height-60)+' 1080 '+(height-88)+' V'+height+' Z" fill="#ed521a"/>';
- const label=String(category).toLocaleUpperCase('pt-BR'),lw=width(label,bold,27)+48;if(lw>920)throw Error('Editoria longa para o selo.');
- svg+='<rect x="80" y="'+(710+shift)+'" width="'+lw+'" height="52" rx="26" fill="#ed521a"/>'+paths(label,bold,27,104,745+shift,'#fff');let baseline=titleTop+size;
- for(const line of titleLines){svg+=paths(line,serif,size,80,baseline,ink);baseline+=size*1.1;}
- baseline+=20;for(const line of summaryLines){svg+=paths(line,sans,30,80,baseline,ink);baseline+=39;}
- svg+='</svg>';
- const brand=await sharp(light?readFileSync(new URL('images/giro63-logo-oficial.png',root)):logo).trim().resize({width:220,height:64,fit:'inside'}).png().toBuffer();
- return sharp({create:{width:1080,height,channels:3,background:bg}}).composite([{input:photo,left:0,top:0},{input:Buffer.from(svg)},{input:brand,left:80,top:footer-48}]).jpeg({quality:90,chromaSubsampling:'4:4:4'}).toBuffer();
+export async function renderInstagramArt(options){
+ if(options.template&&!['navy','light','overlay'].includes(options.template))throw Error('Modelo inválido.');
+ return renderGiroCard({...options,x:options.x??50,y:options.y??50,format:options.format||'feed',site:options.site||'giro63.vercel.app'});
+}
+
+const merriweather=create(readFileSync(new URL('fonts/merriweather-latin-700-normal.woff2',root)));
+const inter=create(readFileSync(new URL('fonts/inter-latin-400-normal.woff2',root)));
+const interBold=create(readFileSync(new URL('fonts/inter-latin-700-normal.woff2',root)));
+const cardMark=readFileSync(new URL('images/giro63-card-story.svg',root));
+const cardLayouts={
+ feed:{height:1440,photo:730,tagX:64,tagY:705,textX:68,titleY:844,titleWidth:936,titleSize:64,leading:73,summaryY:1090,summarySize:30,footerLine:1247,markX:64,markY:1320,footerY:1343,siteX:1016},
+ fallback:{height:1350,photo:640,tagX:64,tagY:615,textX:68,titleY:754,titleWidth:936,titleSize:64,leading:73,summaryY:1000,summarySize:30,footerLine:1157,markX:64,markY:1230,footerY:1253,siteX:1016},
+ story:{height:1920,photo:930,tagX:56,tagY:907,textX:64,titleY:1049,titleWidth:970,titleSize:62,leading:69,summaryY:1285,summarySize:34,footerLine:1615,markX:82,markY:1729,footerY:1755,siteX:998}
+};
+
+async function renderGiroCard({image,headline,standfirst,category,x,y,format,site}){
+ const layout=cardLayouts[format],story=format==='story';
+ if(!layout)throw Error('Formato inválido.');
+ const {height,photo,tagX,tagY,textX,titleY,titleWidth,titleSize,leading,summaryY,summarySize,footerLine,markX,markY,footerY,siteX}=layout;
+ const ink='#fbfcfe',muted='#d8e4ec';
+ const summaryLines=lines(standfirst,inter,summarySize,952);
+ if(summaryLines.length>(story?5:3))throw Error('Resumo longo para a arte. Ajuste o resumo social.');
+ let titleLines,size=titleSize,lineHeight;
+ for(;size>=44;size-=2){
+  titleLines=lines(headline,merriweather,size,titleWidth);
+  lineHeight=Math.round(leading*size/titleSize);
+  if(titleLines.length*lineHeight<=summaryY-titleY-20)break;
+ }
+ if(size<44)throw Error('Título e resumo não cabem na arte. Ajuste os textos sociais.');
+ const summaryTop=Math.min(summaryY,titleY+titleLines.length*lineHeight+(story?29:27));
+ const label=String(category).toLocaleUpperCase('pt-BR'),labelWidth=width(label,interBold,32);
+ const tagWidth=Math.max(240,labelWidth+100);
+ if(tagWidth>952)throw Error('Editoria longa para o selo.');
+ const original=await sharp(image,{limitInputPixels:25e6}).rotate().toBuffer({resolveWithObject:true});
+ const fit=fitGeometry(original.info.width,original.info.height,1080,photo);
+ const picture=await sharp(original.data).resize(fit.width,fit.height,{fit:'fill'}).toBuffer();
+ const brand=await sharp(cardMark).png().toBuffer();
+ const rect=(left,top,w,h,color)=>`<rect x="${left}" y="${top}" width="${w}" height="${h}" fill="${color}"/>`;
+ const gradientStart=story?1170:photo+180,gradientEnd=height+130;
+ const art=`<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="${height}"><defs><linearGradient id="panel" gradientUnits="userSpaceOnUse" x1="120" y1="${gradientStart}" x2="930" y2="${gradientEnd}"><stop stop-color="#0e283f"/><stop offset="1" stop-color="#103d65"/></linearGradient></defs>
+  ${rect(0,photo,1080,height-photo,'url(#panel)')}
+  ${rect(0,photo,1080,5,'#22415a')}${rect(0,photo,180,5,'#ed521a')}
+  <rect x="${tagX}" y="${tagY}" width="${tagWidth}" height="76" rx="38" fill="#ff6600"/>
+  ${paths(label,interBold,32,tagX+(tagWidth-labelWidth)/2,tagY+50,'#fbfcfe')}
+  ${titleLines.map((line,i)=>paths(line,merriweather,size,textX,titleY+size*.91+i*lineHeight,ink)).join('')}
+  ${summaryLines.map((line,i)=>paths(line,inter,summarySize,textX,summaryTop+summarySize*.89+i*40,muted)).join('')}
+  ${rect(64,footerLine,952,1,'#365065')}${rect(markX+193,markY+6,1,24,'#365065')}
+  ${paths('O Tocantins em movimento.',inter,24,markX+214,footerY,muted)}
+  ${paths(site,inter,24,siteX-width(site,inter,24),footerY,muted)}
+ </svg>`;
+ return sharp({create:{width:1080,height,channels:3,background:'#091e30'}}).composite([
+  {input:picture,left:Math.round(-fit.overflowX*x/100),top:Math.round(-fit.overflowY*y/100)},
+  {input:Buffer.from(art)},{input:brand,left:markX,top:markY}
+ ]).jpeg({quality:90,chromaSubsampling:'4:4:4'}).toBuffer();
 }
