@@ -86,9 +86,15 @@ export async function mountPortal(app,{db,requireUser,editor,checkCsrf,flash}){
       if(noindex)res.set('X-Robots-Tag','noindex, nofollow');
       const image=values.article?.photo_share||(values.article?.cover&&values.editorialImage?values.editorialImage(values.article.cover).src:'/images/og-giro63.png');
       const metadata={url:base+canonical,image:new URL(image,base).href,type:view==='article'?'article':'website'};
+      let structuredData=null;
+      if(view==='home')structuredData={'@context':'https://schema.org','@type':'NewsMediaOrganization',name:s.name,url:base+'/',logo:new URL('/images/giro63-assinatura-oficial.webp',base).href,...(s.instagram?{sameAs:[s.instagram]}:{})};
+      if(view==='article'&&!values.preview&&!values.article?.demo&&values.article?.status==='published'){
+        const a=values.article;
+        structuredData={'@context':'https://schema.org','@type':'NewsArticle',headline:a.title,description:a.summary,mainEntityOfPage:metadata.url,image:[metadata.image],datePublished:a.published_at,dateModified:a.updated_at,author:{'@type':'Organization',name:a.byline||s.name},publisher:{'@type':'NewsMediaOrganization',name:s.name,logo:{'@type':'ImageObject',url:new URL('/images/giro63-assinatura-oficial.webp',base).href}}};
+      }
       let token='';const measurable=req.method==='GET'&&!values.user&&res.statusCode===200&&['home','listing','article','institutional','legal'].includes(view)&&req.path!=='/busca';
       if(measurable){await cleanup();token=randomBytes(24).toString('hex');await db.prepare('INSERT INTO audience_deliveries(token_hash,path,expires_at) VALUES(?,?,?)').run(tokenHash(token),req.path,Date.now()+300000);res.set('Cache-Control','private, no-store');}
-      return render(view,{...data,title,description,metadata,noindex,audienceToken:token,fieldErrors},callback);
+      return render(view,{...data,title,description,metadata,structuredData,noindex,audienceToken:token,fieldErrors},callback);
     };
     res.render=(...args)=>renderPage(...args).catch(next);
     res.locals.audienceToken='';res.locals.noindex=true;next();
