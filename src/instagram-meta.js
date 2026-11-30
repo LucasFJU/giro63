@@ -3,7 +3,8 @@ const key=secret=>{if(String(secret||'').length<48)throw Error('Configure a prot
 export function sealToken(token,secret){const iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',key(secret),iv),bytes=Buffer.concat([cipher.update(token,'utf8'),cipher.final()]);return Buffer.concat([iv,cipher.getAuthTag(),bytes]).toString('base64');}
 export function unsealToken(value,secret){const bytes=Buffer.from(value,'base64'),cipher=createDecipheriv('aes-256-gcm',key(secret),bytes.subarray(0,12));cipher.setAuthTag(bytes.subarray(12,28));return Buffer.concat([cipher.update(bytes.subarray(28)),cipher.final()]).toString('utf8');}
 export class MetaFailure extends Error{constructor({status=0,code=0,aspect=false,uncertain=false}={}){super(code===190?'A conexão com o Instagram expirou. Reconecte a conta.':aspect?'A Meta recusou a proporção da imagem.':'A Meta não concluiu a solicitação. Confira a conexão e tente novamente.');Object.assign(this,{status,code,aspect,uncertain});}}
-export function metaClient({request=fetch,version=process.env.INSTAGRAM_GRAPH_VERSION||'v24.0',appId=process.env.INSTAGRAM_APP_ID,appSecret=process.env.INSTAGRAM_APP_SECRET,configId=process.env.INSTAGRAM_UNIFIED_CONFIG_ID,businessId=process.env.INSTAGRAM_BUSINESS_ID}={}){
+export function metaClient({request=fetch,version=process.env.INSTAGRAM_GRAPH_VERSION,appId=process.env.INSTAGRAM_APP_ID,appSecret=process.env.INSTAGRAM_APP_SECRET,configId=process.env.INSTAGRAM_UNIFIED_CONFIG_ID,businessId=process.env.INSTAGRAM_BUSINESS_ID}={}){
+ version ||= configId?'v27.0':'v24.0';
  if(!/^v\d+\.0$/.test(version))throw Error('Versão da API do Instagram inválida.');
  async function json(url,options={}){let response;try{response=await request(url,{...options,redirect:'error',signal:AbortSignal.timeout(12000)});}catch{throw new MetaFailure({uncertain:true});}let data;try{data=await response.json();}catch{throw new MetaFailure({status:response.status,uncertain:true});}if(!response.ok||data.error){const error=data.error||{};throw new MetaFailure({status:response.status,code:Number(error.code)||0,aspect:Number(error.code)===36003||/aspect ratio/i.test(String(error.message||'')),uncertain:response.status>=500});}return data;}
  const host=configId?'https://graph.facebook.com':'https://graph.instagram.com';
@@ -22,7 +23,10 @@ export function metaClient({request=fetch,version=process.env.INSTAGRAM_GRAPH_VE
   async profile(token){
    if(!configId)return graph('me',{fields:'id,user_id,username,account_type'},token);
    const owner=await graph('me',{fields:'client_business_id'},token);
-   if(!/^\d+$/.test(businessId||'')||String(owner.client_business_id)!==businessId)throw Object.assign(new MetaFailure(),{connectionIssue:'portfolio'});
+   const expectedBusinessId=String(businessId||'').trim();
+   const receivedBusinessId=String(owner.client_business_id??'');
+   if(!/^\d+$/.test(receivedBusinessId))throw Object.assign(new MetaFailure(),{connectionIssue:'portfolioMissing'});
+   if(!/^\d+$/.test(expectedBusinessId)||receivedBusinessId!==expectedBusinessId)throw Object.assign(new MetaFailure(),{connectionIssue:'portfolio',receivedBusinessId});
    const accounts=await graph('me/assigned_instagram_accounts',{fields:'id,username',limit:'100'},token);
    const assigned=accounts.data?.find(account=>String(account.username).toLowerCase()==='portalgiro63');
    if(!assigned||!/^\d+$/.test(String(assigned.id)))throw Object.assign(new MetaFailure(),{connectionIssue:'account'});

@@ -69,8 +69,9 @@ export async function mountInstagram(app,{db,requireUser,editor,checkCsrf,dataDi
    await db.prepare("UPDATE settings SET value='prepare' WHERE key='instagram_mode'").run();await db.prepare("UPDATE settings SET value='https://www.instagram.com/portalgiro63/' WHERE key='instagram' AND value=''").run();await socialEvent(db,null,'Conexão empresarial @portalgiro63 autorizada pelo editor '+valid.user_id+'. Modo de preparação preservado.');
    res.render('instagram-connected',{title:'Instagram conectado'});
   }catch(error){
-   const detail={portfolio:'A Meta autorizou um portfólio diferente do configurado no Giro63.',account:'O portfólio autorizado não compartilhou o perfil @portalgiro63.',callback:'A Meta não retornou uma autorização válida.',exchange:'A Meta não aceitou a troca do código de autorização. Confira o App Secret e a URL de retorno.',profile:'O Giro63 não conseguiu verificar o perfil @portalgiro63 e as permissões recebidas.',storage:'O Giro63 recebeu a autorização, mas não conseguiu salvá-la.'};
-   const message=detail[error?.connectionIssue]||detail[stage];
+   const detail={portfolio:'A Meta autorizou um portfólio diferente do configurado no Giro63.',portfolioMissing:'A API da Meta não retornou o ID do portfólio para este login.',account:'O portfólio autorizado não compartilhou o perfil @portalgiro63.',callback:'A Meta não retornou uma autorização válida.',exchange:'A Meta não aceitou a troca do código de autorização. Confira o App Secret e a URL de retorno.',profile:'O Giro63 não conseguiu verificar o perfil @portalgiro63 e as permissões recebidas.',storage:'O Giro63 recebeu a autorização, mas não conseguiu salvá-la.'};
+   const receivedId=String(error?.receivedBusinessId||'');
+   const message=(detail[error?.connectionIssue]||detail[stage])+(/^\d+$/.test(receivedId)?' ID retornado pela Meta: '+receivedId+'.':'');
    console.warn('Instagram OAuth falhou', {stage,issue:error?.connectionIssue||null,metaStatus:Number(error?.status)||null,metaCode:Number(error?.code)||null});
    res.status(400).render('error',{title:'Conexão não concluída',message});
   }
