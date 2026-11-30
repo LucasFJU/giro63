@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {transaction} from './postgres.js';
-import {sourceVersion,photoVersion,captionFor,publicCaption,articleLink,digest,eligibility,socialImageReady} from './instagram-content.js';
+import {sourceVersion,photoVersion,captionFor,publicCaption,socialHeadline,articleLink,digest,eligibility,socialImageReady} from './instagram-content.js';
 import {renderInstagramArt} from './instagram-art.js';
 import {unsealToken} from './instagram-meta.js';
 export async function socialEvent(db,postId,message){await db.prepare('INSERT INTO instagram_events(id,post_id,created_at,message) VALUES(?,?,?,?)').run(randomUUID(),postId,new Date().toISOString(),message.slice(0,1000));}
@@ -17,26 +17,26 @@ export async function syncInstagramArticle(db,id,{becamePublished=false,userId=n
    const sent=await db.prepare("SELECT target FROM instagram_deliveries WHERE post_id=? AND state IN ('published','publishing','uncertain')").all(old.id);
    if(Number(old.cancelled)===2&&!sent.length){await db.prepare('UPDATE instagram_posts SET cancelled=0 WHERE id=?').run(old.id);await db.prepare("UPDATE instagram_deliveries SET state='prepared' WHERE post_id=? AND state='cancelled'").run(old.id);}
    if(old.source_version!==version){if(sent.length){await db.prepare('UPDATE instagram_posts SET change_notice=?,cancelled=1 WHERE id=?').run('A matéria foi alterada após envio ou tentativa incerta. Confira o Instagram; não haverá republicação automática.',old.id);await db.prepare("UPDATE instagram_deliveries SET state='cancelled' WHERE post_id=? AND state NOT IN ('published','publishing','uncertain')").run(old.id);return old;}
-    await db.prepare("UPDATE instagram_posts SET source_version=?,headline=?,standfirst=?,caption=?,feed_path='',fallback_path='',story_path='',error='',change_notice='',updated_at=? WHERE id=?").run(version,a.title,a.summary,safeCaption([]).caption,stamp,old.id);
+    await db.prepare("UPDATE instagram_posts SET source_version=?,headline=?,standfirst=?,caption=?,feed_path='',fallback_path='',story_path='',error='',change_notice='',updated_at=? WHERE id=?").run(version,socialHeadline(a.title),a.summary,safeCaption([]).caption,stamp,old.id);
     await db.prepare("UPDATE instagram_deliveries SET state='prepared',container_id='',attempts=0,error='',next_attempt_at=0 WHERE post_id=?").run(old.id);
    }
    if(candidate)await db.prepare('UPDATE instagram_posts SET auto_candidate=1 WHERE id=?').run(old.id);
    return db.prepare('SELECT * FROM instagram_posts WHERE id=?').get(old.id);
   }
   const tags=await db.prepare('SELECT t.name FROM tags t JOIN article_tags a ON a.tag_slug=t.slug WHERE a.article_id=? ORDER BY t.name').all(id),postId=randomUUID();
-  await db.prepare('INSERT INTO instagram_posts(id,article_id,source_version,headline,standfirst,caption,auto_candidate,prepared_by,updated_at,error,art_template) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(postId,id,version,a.title,a.summary,safeCaption(tags).caption,candidate,userId,stamp,safeCaption(tags).error,'navy');
+  await db.prepare('INSERT INTO instagram_posts(id,article_id,source_version,headline,standfirst,caption,auto_candidate,prepared_by,updated_at,error,art_template) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(postId,id,version,socialHeadline(a.title),a.summary,safeCaption(tags).caption,candidate,userId,stamp,safeCaption(tags).error,'navy');
   for(const target of ['feed','story'])await db.prepare('INSERT INTO instagram_deliveries(post_id,target,ratio,updated_at) VALUES(?,?,?,?)').run(postId,target,target==='feed'?'3:4':'9:16',stamp);
   await socialEvent(db,postId,'Preparação criada; não equivale a autorização de envio.');return db.prepare('SELECT * FROM instagram_posts WHERE id=?').get(postId);
  };return inTransaction?action():transaction(db,action);
 }
-export const instagramArtAssetVersion=post=>digest(JSON.stringify(['art-v10-portalgiro63',post.source_version,post.headline,post.standfirst,post.photo_x,post.photo_y]));
+export const instagramArtAssetVersion=post=>digest(JSON.stringify(['art-v11-titulo-social',post.source_version,post.headline,post.standfirst,post.photo_x,post.photo_y]));
 export async function prepareInstagramArt(db,post,storage,readImage){
  const a=await socialArticle(db,post.article_id);if(!a||!a.cover)throw Error('Escolha uma imagem de capa para preparar as artes. A autorização para envio é conferida separadamente.');
  if(a.archived_at||a.deleted_at||!['review','published'].includes(a.status))throw Error('Esta matéria não está disponível para preparação.');
  if(post.source_version!==sourceVersion(a))throw Error('A matéria mudou. Atualize a preparação.');
  const category=(await db.prepare('SELECT name FROM editorial_categories WHERE slug=?').get(a.category))?.name||a.category;
  const image=await readImage(a.cover),files={},assetVersion=instagramArtAssetVersion(post);
- for(const format of ['feed','fallback','story']){const bytes=await renderInstagramArt({image,headline:post.headline,standfirst:post.standfirst,category,x:post.photo_x,y:post.photo_y,format,template:post.art_template});files[format]=await storage.save(post.id+'/'+assetVersion+'-'+format+'.jpg',bytes);}
+ for(const format of ['feed','fallback','story']){const bytes=await renderInstagramArt({image,headline:socialHeadline(post.headline),standfirst:post.standfirst,category,x:post.photo_x,y:post.photo_y,format,template:post.art_template});files[format]=await storage.save(post.id+'/'+assetVersion+'-'+format+'.jpg',bytes);}
  const latest=await db.prepare('SELECT * FROM instagram_posts WHERE id=?').get(post.id);if(latest.updated_at!==post.updated_at||latest.source_version!==post.source_version)throw Error('A preparação mudou durante a geração. Gere novamente.');
  await db.prepare("UPDATE instagram_posts SET feed_path=?,fallback_path=?,story_path=?,prepared_at=?,generated_template='navy',error='' WHERE id=? AND source_version=?").run(files.feed,files.fallback,files.story,new Date().toISOString(),post.id,post.source_version);return files;
 }
