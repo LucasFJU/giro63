@@ -1,7 +1,7 @@
 import sharp from 'sharp';
 import {create} from 'fontkit';
 import {readFileSync} from 'node:fs';
-import {fitGeometry} from '../public/crop-geometry.js';
+import {cropGeometry} from '../public/crop-geometry.js';
 const root=new URL('../public/',import.meta.url);
 const width=(text,font,size)=>font.layout(text).glyphs.reduce((sum,g)=>sum+g.advanceWidth,0)*size/font.unitsPerEm;
 function lines(text,font,size,maxWidth){const result=[];let line='';for(const word of String(text).replace(/\s+/g,' ').trim().split(' ')){if(width(word,font,size)>maxWidth)throw Error('Palavra muito longa para a arte. Ajuste o título social.');if(line&&width(line+' '+word,font,size)>maxWidth){result.push(line);line=word;}else line=line?line+' '+word:word;}if(line)result.push(line);return result;}
@@ -15,6 +15,25 @@ const merriweather=create(readFileSync(new URL('fonts/merriweather-latin-700-nor
 const inter=create(readFileSync(new URL('fonts/inter-latin-400-normal.woff2',root)));
 const interBold=create(readFileSync(new URL('fonts/inter-latin-700-normal.woff2',root)));
 const cardMark=readFileSync(new URL('images/giro63-card-story.svg',root));
+
+function twoLineSummary(text,preferredSize,maxWidth){
+ const words=String(text||'').trim().split(/\s+/);
+ if(words.length<2)throw Error('Escreva um subtítulo com pelo menos duas palavras para ocupar duas linhas.');
+ for(let size=preferredSize;size>=26;size-=2){
+  let best,smallestDifference=Infinity;
+  for(let split=1;split<words.length;split++){
+   const first=words.slice(0,split).join(' '),second=words.slice(split).join(' ');
+   const firstWidth=width(first,inter,size);
+   if(firstWidth>maxWidth)break;
+   const secondWidth=width(second,inter,size);
+   if(secondWidth>maxWidth)continue;
+   const difference=Math.abs(firstWidth-secondWidth);
+   if(difference<smallestDifference){best=[first,second];smallestDifference=difference;}
+  }
+  if(best)return {parts:best,size};
+ }
+ throw Error('Resumo longo para a arte. Encurte o subtítulo para caber em duas linhas.');
+}
 const cardLayouts={
  feed:{height:1440,photo:730,tagX:64,tagY:705,textX:68,titleY:844,titleWidth:936,titleSize:64,leading:73,summaryY:1090,summarySize:30,footerLine:1247,markX:64,markY:1320,footerY:1343,siteX:1016},
  fallback:{height:1350,photo:640,tagX:64,tagY:615,textX:68,titleY:754,titleWidth:936,titleSize:64,leading:73,summaryY:1000,summarySize:30,footerLine:1157,markX:64,markY:1230,footerY:1253,siteX:1016},
@@ -26,8 +45,7 @@ async function renderGiroCard({image,headline,standfirst,category,x,y,format,sit
  if(!layout)throw Error('Formato inválido.');
  const {height,photo,tagX,tagY,textX,titleY,titleWidth,titleSize,leading,summaryY,summarySize,footerLine,markX,markY,footerY,siteX}=layout;
  const ink='#fbfcfe',muted='#d8e4ec';
- const summaryLines=lines(standfirst,inter,summarySize,952);
- if(summaryLines.length>(story?5:3))throw Error('Resumo longo para a arte. Ajuste o resumo social.');
+ const summary=twoLineSummary(standfirst,summarySize,952);
  let titleLines,size=titleSize,lineHeight;
  for(;size>=44;size-=2){
   titleLines=lines(headline,merriweather,size,titleWidth);
@@ -40,8 +58,10 @@ async function renderGiroCard({image,headline,standfirst,category,x,y,format,sit
  const tagWidth=Math.max(240,labelWidth+100);
  if(tagWidth>952)throw Error('Editoria longa para o selo.');
  const original=await sharp(image,{limitInputPixels:25e6}).rotate().toBuffer({resolveWithObject:true});
- const fit=fitGeometry(original.info.width,original.info.height,1080,photo);
- const picture=await sharp(original.data).resize(fit.width,fit.height,{fit:'fill'}).toBuffer();
+ const crop=cropGeometry(original.info.width,original.info.height,1080,photo);
+ const picture=await sharp(original.data).resize(crop.width,crop.height,{fit:'fill'}).extract({
+  left:Math.round(crop.overflowX*x/100),top:Math.round(crop.overflowY*y/100),width:1080,height:photo
+ }).toBuffer();
  const brand=await sharp(cardMark).png().toBuffer();
  const rect=(left,top,w,h,color)=>`<rect x="${left}" y="${top}" width="${w}" height="${h}" fill="${color}"/>`;
  const gradientStart=story?1170:photo+180,gradientEnd=height+130;
@@ -51,13 +71,13 @@ async function renderGiroCard({image,headline,standfirst,category,x,y,format,sit
   <rect x="${tagX}" y="${tagY}" width="${tagWidth}" height="76" rx="38" fill="#ff6600"/>
   ${paths(label,interBold,32,tagX+(tagWidth-labelWidth)/2,tagY+50,'#fbfcfe')}
   ${titleLines.map((line,i)=>paths(line,merriweather,size,textX,titleY+size*.91+i*lineHeight,ink)).join('')}
-  ${summaryLines.map((line,i)=>paths(line,inter,summarySize,textX,summaryTop+summarySize*.89+i*40,muted)).join('')}
+  ${summary.parts.map((line,i)=>paths(line,inter,summary.size,textX,summaryTop+summary.size*.89+i*40,muted)).join('')}
   ${rect(64,footerLine,952,1,'#365065')}${rect(markX+193,markY+6,1,24,'#365065')}
   ${paths('O Tocantins em movimento.',inter,24,markX+214,footerY,muted)}
   ${paths(site,inter,24,siteX-width(site,inter,24),footerY,muted)}
  </svg>`;
  return sharp({create:{width:1080,height,channels:3,background:'#091e30'}}).composite([
-  {input:picture,left:Math.round(-fit.overflowX*x/100),top:Math.round(-fit.overflowY*y/100)},
+  {input:picture,left:0,top:0},
   {input:Buffer.from(art)},{input:brand,left:markX,top:markY}
  ]).jpeg({quality:90,chromaSubsampling:'4:4:4'}).toBuffer();
 }

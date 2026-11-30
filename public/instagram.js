@@ -1,4 +1,4 @@
-import {dragPosition,fitGeometry} from './crop-geometry.js';
+import {cropGeometry,dragPosition} from './crop-geometry.js';
 document.querySelectorAll('[data-social-copy]').forEach(button=>button.addEventListener('click',async()=>{const input=document.getElementById(button.dataset.socialCopy),status=document.getElementById('social-copy-status');try{await navigator.clipboard.writeText(input.value);status.textContent='Copiado.';}catch{input.focus();input.select();status.textContent='Selecione e copie o texto com o comando de cópia do seu dispositivo.';}}));
 const socialForm=document.getElementById('social-editor');if(socialForm){let dirty=false;socialForm.addEventListener('input',()=>{dirty=true;document.getElementById('art-unsaved').hidden=false;});socialForm.addEventListener('form-failed',()=>dirty=true);socialForm.addEventListener('submit',()=>dirty=false);window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue='';}});}
 
@@ -13,7 +13,7 @@ if(crop){
  const draw=()=>{
   if(!loaded)return;
   crop.height={feed:730,fallback:640,story:930}[format];
-  geometry=fitGeometry(photo.naturalWidth,photo.naturalHeight,1080,crop.height);
+  geometry=cropGeometry(photo.naturalWidth,photo.naturalHeight,1080,crop.height);
   const value=values();
   ctx.fillStyle='#091e30';
   ctx.fillRect(0,0,1080,crop.height);
