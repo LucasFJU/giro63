@@ -5,10 +5,17 @@ import os from 'node:os';import path from 'node:path';import request from 'super
 import {createApp} from '../src/server.js';import {hashPassword,openDatabase} from '../src/db.js';
 import {initializeEditorial} from '../src/editorial-schema.js';
 import {validateGenerated} from '../src/gemini-editor.js';
-import {splitIssues,sourceFooter,replaceStandardFooter} from '../src/publication-policy.js';
+import {factIssues,splitIssues,sourceFooter,replaceStandardFooter} from '../src/publication-policy.js';
 import {migrateAutomationFooters} from '../src/footer-migration.js';
 import {addImageSuggestion} from '../src/article-images.js';
 const csrf=r=>r.text.match(/name="_csrf" value="([^"]+)"/)?.[1];
+test('a conferência de números aceita notações brasileiras equivalentes sem liberar valores diferentes',()=>{
+ const source='Foram atendidos 9,1 milhões de alunos, em 650 mil escolas, com orçamento de R$ 2.550,00.';
+ assert.deepEqual(factIssues('Foram 9.100.000 alunos em 650.000 escolas. O orçamento foi de R$ 2550.',source),[]);
+ for(const text of ['Foram 9 milhões de alunos.','Foram 650 escolas.','O orçamento foi de R$ 25,50.']){
+  assert.deepEqual(factIssues(text,source),['UNCONFIRMED_NUMBER']);
+ }
+});
 test('códigos distinguem pendências, fatos e alertas desconhecidos; cidade e tags regionais precisam de contexto',()=>{
  assert.deepEqual(splitIssues(['SENSITIVE','TAGS','misterioso']),{blockers:['misterioso'],pending:['SENSITIVE','TAGS']});
  const item={title:'Transporte anunciado',summary:'O serviço de transporte foi anunciado em São Paulo e estará disponível para os moradores do bairro a partir da abertura da unidade.'};
