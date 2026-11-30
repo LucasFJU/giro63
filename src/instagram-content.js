@@ -44,10 +44,8 @@ export function eligibility(a,post,mode,connection,now=Date.now()){
  if(a.demo)return 'Conteúdo demonstrativo não é enviado ao Instagram.';
  if(a.status!=='published')return 'Aguardando publicação da matéria no site.';
  if(a.blockers){try{if(JSON.parse(a.blockers).some(c=>c!=='IMAGE_PENDING'))return 'Conclua os bloqueios editoriais da matéria antes de enviar.';}catch{return 'Confira a classificação editorial da matéria.';}}
- if(Number(a.review_pending))return 'Aguardando conclusão da conferência editorial.';
  if(!socialImageReady(a))return 'Informe uma foto, o crédito, o texto alternativo e o endereço original.';
  if(post.source_version!==sourceVersion(a))return 'A matéria mudou. Atualize a preparação.';
- if(post.rights_version!==photoVersion(a)||!post.approved_by)return 'Autorize o uso desta fotografia nas redes sociais.';
  if(post.cancelled)return 'Envio cancelado pela redação.';
  if(!connection||Number(connection.expires_at)<=now)return 'Conecte novamente a conta empresarial do Instagram.';
  if(mode!=='auto'&&!post.test_requested)return 'Modo de preparação: envio automático desativado.';
