@@ -22,10 +22,10 @@ export function metaClient({request=fetch,version=process.env.INSTAGRAM_GRAPH_VE
   async profile(token){
    if(!configId)return graph('me',{fields:'id,user_id,username,account_type'},token);
    const owner=await graph('me',{fields:'client_business_id'},token);
-   if(!/^\d+$/.test(businessId||'')||String(owner.client_business_id)!==businessId)throw new MetaFailure();
+   if(!/^\d+$/.test(businessId||'')||String(owner.client_business_id)!==businessId)throw Object.assign(new MetaFailure(),{connectionIssue:'portfolio'});
    const accounts=await graph('me/assigned_instagram_accounts',{fields:'id,username',limit:'100'},token);
    const assigned=accounts.data?.find(account=>String(account.username).toLowerCase()==='portalgiro63');
-   if(!assigned||!/^\d+$/.test(String(assigned.id)))throw new MetaFailure();
+   if(!assigned||!/^\d+$/.test(String(assigned.id)))throw Object.assign(new MetaFailure(),{connectionIssue:'account'});
    return {...assigned,account_type:'BUSINESS'};
   },
   async refresh(token){return json('https://graph.instagram.com/refresh_access_token?'+new URLSearchParams({grant_type:'ig_refresh_token',access_token:token}));},

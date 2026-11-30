@@ -44,7 +44,7 @@ export async function mountInstagram(app,{db,requireUser,editor,checkCsrf,dataDi
   if(!configured){req.session.flash='Configure o aplicativo Meta na Vercel antes de conectar.';return res.redirect('/admin/instagram');}
   const state=randomBytes(32).toString('hex');await db.prepare('DELETE FROM instagram_oauth WHERE expires_at<?').run(Date.now());await db.prepare('INSERT INTO instagram_oauth(id,user_id,expires_at) VALUES(?,?,?)').run(createHash('sha256').update(state).digest('hex'),res.locals.user.id,Date.now()+600000);
   const url=new URL(configId?'https://www.facebook.com/dialog/oauth':'https://www.instagram.com/oauth/authorize');
-  const authorization=configId?{config_id:configId,prompt:'login'}:{scope:'instagram_business_basic,instagram_business_content_publish',enable_fb_login:'0'};
+  const authorization=configId?{config_id:configId,prompt:'login',override_default_response_type:'true'}:{scope:'instagram_business_basic,instagram_business_content_publish',enable_fb_login:'0'};
   url.search=new URLSearchParams({client_id:process.env.INSTAGRAM_APP_ID,redirect_uri:await callback(),response_type:'code',state,...authorization}).toString();
   res.set({'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}).render('instagram-authorize',{title:'Autorizar Instagram',authorizationUrl:url.href});
  });
@@ -53,16 +53,27 @@ export async function mountInstagram(app,{db,requireUser,editor,checkCsrf,dataDi
  app.get('/integracoes/instagram/callback',async(req,res)=>{
   res.set({'Cache-Control':'no-store','X-Robots-Tag':'noindex,nofollow'});const state=String(req.query.state||'');if(!/^[a-f0-9]{64}$/.test(state))return res.sendStatus(400);
   const valid=await transaction(db,async()=>{const id=createHash('sha256').update(state).digest('hex'),row=await db.prepare("SELECT o.* FROM instagram_oauth o JOIN users u ON u.id=o.user_id WHERE o.id=? AND o.expires_at>? AND u.active=1 AND u.role='editor'").get(id,Date.now());if(!row)return null;const removed=await db.prepare('DELETE FROM instagram_oauth WHERE id=?').run(id);return removed.changes?row:null;});if(!valid)return res.sendStatus(400);
+  let stage='callback';
   try{
-   if(req.query.error||!req.query.code)throw Error();const result=await meta.exchange(String(req.query.code),await callback()),profile=await meta.profile(result.access_token),accountId=String(profile.user_id||profile.id||'');
+   if(req.query.error||!req.query.code)throw Error();
+   stage='exchange';
+   const result=await meta.exchange(String(req.query.code),await callback());
+   stage='profile';
+   const profile=await meta.profile(result.access_token),accountId=String(profile.user_id||profile.id||'');
    if(String(profile.username).toLowerCase()!=='portalgiro63'||profile.account_type!=='BUSINESS'||!/^\d+$/.test(accountId))throw Error();
    const lifetime=Number(result.expires_in||0);
    if(!Number.isFinite(lifetime)||lifetime<0||(!configId&&!lifetime))throw Error();
    const expiresAt=lifetime?Date.now()+lifetime*1000:Date.UTC(9999,11,31);
+   stage='storage';
    await db.prepare("INSERT INTO instagram_connection(id,account_id,username,account_type,token_cipher,expires_at,updated_at) VALUES('main',?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET account_id=excluded.account_id,username=excluded.username,account_type=excluded.account_type,token_cipher=excluded.token_cipher,expires_at=excluded.expires_at,updated_at=excluded.updated_at").run(accountId,'portalgiro63','BUSINESS',sealToken(result.access_token,secret),expiresAt,new Date().toISOString());
    await db.prepare("UPDATE settings SET value='prepare' WHERE key='instagram_mode'").run();await db.prepare("UPDATE settings SET value='https://www.instagram.com/portalgiro63/' WHERE key='instagram' AND value=''").run();await socialEvent(db,null,'Conexão empresarial @portalgiro63 autorizada pelo editor '+valid.user_id+'. Modo de preparação preservado.');
    res.render('instagram-connected',{title:'Instagram conectado'});
-  }catch{res.status(400).render('error',{title:'Conexão não concluída',message:'A conta precisa ser @portalgiro63, do tipo Empresa, com as permissões do aplicativo liberadas. Confira a configuração Meta e tente novamente no painel. Nenhuma credencial foi exibida.'});}
+  }catch(error){
+   const detail={portfolio:'A Meta autorizou um portfólio diferente do configurado no Giro63.',account:'O portfólio autorizado não compartilhou o perfil @portalgiro63.',callback:'A Meta não retornou uma autorização válida.',exchange:'A Meta não aceitou a troca do código de autorização. Confira o App Secret e a URL de retorno.',profile:'O Giro63 não conseguiu verificar o perfil @portalgiro63 e as permissões recebidas.',storage:'O Giro63 recebeu a autorização, mas não conseguiu salvá-la.'};
+   const message=detail[error?.connectionIssue]||detail[stage];
+   console.warn('Instagram OAuth falhou', {stage,issue:error?.connectionIssue||null,metaStatus:Number(error?.status)||null,metaCode:Number(error?.code)||null});
+   res.status(400).render('error',{title:'Conexão não concluída',message});
+  }
  });
  app.post('/admin/instagram/desconectar',requireUser,editor,checkCsrf,async(req,res)=>{await transaction(db,async()=>{await db.prepare("DELETE FROM instagram_connection WHERE id='main'").run();await db.prepare("UPDATE settings SET value='paused' WHERE key='instagram_mode'").run();});req.session.flash='Conexão removida do Giro63. Revogue também o acesso do aplicativo nas configurações do Instagram, se desejar.';res.redirect('/admin/instagram');});
  app.post('/admin/instagram/executar',requireUser,editor,checkCsrf,async(req,res)=>{const result=await processQueue();req.session.flash=result.message;res.redirect('/admin/instagram');});
