@@ -81,7 +81,7 @@ test('prepara matéria publicada sem licença social e mantém crédito apenas n
  const a=f.db.prepare('SELECT * FROM articles WHERE id=?').get(f.id),post=await syncInstagramArticle(f.db,f.id);
  assert.match(post.caption,/Imagem: Autora/);assert.doesNotMatch(post.caption,/https?:\/\//);
  const saved=[];await prepareInstagramArt(f.db,post,{save:async(name,bytes)=>{saved.push(await sharp(bytes).metadata());return name;}},async()=>readFileSync(new URL('../public/images/palmas.jpg',import.meta.url)));
- assert.equal(saved.length,3);assert.match(eligibility(a,post,'auto',{expires_at:Date.now()+10000}),/licença pendentes/);
+ assert.equal(saved.length,3);assert.match(eligibility(a,post,'auto',{expires_at:Date.now()+10000}),/crédito, o texto alternativo e o endereço original/);
  const input={image:readFileSync(new URL('../public/images/palmas.jpg',import.meta.url)),headline:'Notícia do Giro63',standfirst:'Resumo editorial.',category:'Cidades'};
  const first=await renderInstagramArt({...input,credit:'Autora A',source:'Veículo A'}),second=await renderInstagramArt({...input,credit:'Autora B',source:'Veículo B'});
  assert.deepEqual(first,second,'crédito e veículo de origem não aparecem na arte');
