@@ -29,7 +29,7 @@ export async function syncInstagramArticle(db,id,{becamePublished=false,userId=n
   await socialEvent(db,postId,'Preparação criada; não equivale a autorização de envio.');return db.prepare('SELECT * FROM instagram_posts WHERE id=?').get(postId);
  };return inTransaction?action():transaction(db,action);
 }
-export const instagramArtAssetVersion=post=>digest(JSON.stringify(['art-v11-titulo-social',post.source_version,post.headline,post.standfirst,post.photo_x,post.photo_y]));
+export const instagramArtAssetVersion=post=>digest(JSON.stringify(['art-v12-subtitulo',post.source_version,post.headline,post.standfirst,post.photo_x,post.photo_y]));
 export async function prepareInstagramArt(db,post,storage,readImage){
  const a=await socialArticle(db,post.article_id);if(!a||!a.cover)throw Error('Escolha uma imagem de capa para preparar as artes. A autorização para envio é conferida separadamente.');
  if(a.archived_at||a.deleted_at||!['review','published'].includes(a.status))throw Error('Esta matéria não está disponível para preparação.');
