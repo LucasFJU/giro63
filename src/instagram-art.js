@@ -64,9 +64,12 @@ async function renderGiroCard({image,headline,standfirst,category,x,y,format}){
  }).toBuffer();
  const brand=await sharp(cardMark).png().toBuffer();
  const rect=(left,top,w,h,color)=>`<rect x="${left}" y="${top}" width="${w}" height="${h}" fill="${color}"/>`;
- const gradientStart=story?1170:photo+180,gradientEnd=height+130;
- const art=`<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="${height}"><defs><linearGradient id="panel" gradientUnits="userSpaceOnUse" x1="120" y1="${gradientStart}" x2="930" y2="${gradientEnd}"><stop stop-color="#0e283f"/><stop offset="1" stop-color="#103d65"/></linearGradient></defs>
-  ${rect(0,photo,1080,height-photo,'url(#panel)')}
+ // The Figma gradient is relative to the entire card, including the area behind the photo.
+ const art=`<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="${height}"><defs>
+  <linearGradient id="panel" gradientTransform="matrix(.364815 .960417 -.960417 .205208 .980208 -.102604)"><stop offset=".519231" stop-color="#0e283f"/><stop offset="1" stop-color="#091e30"/></linearGradient>
+  <clipPath id="panel-area"><rect x="0" y="${photo}" width="1080" height="${height-photo}"/></clipPath>
+ </defs>
+  <g clip-path="url(#panel-area)">${rect(0,0,1080,height,'url(#panel)')}</g>
   ${rect(0,photo,1080,5,'#22415a')}${rect(0,photo,180,5,'#ed521a')}
   <rect x="${tagX}" y="${tagY}" width="${tagWidth}" height="76" rx="38" fill="#ff6600"/>
   ${paths(label,interBold,32,tagX+(tagWidth-labelWidth)/2,tagY+50,'#fbfcfe')}
