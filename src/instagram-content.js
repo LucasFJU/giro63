@@ -37,7 +37,7 @@ export function captionFor(a,url,tags=[]){
  const caption=format();
  if(caption.length>2200)throw Error('A legenda ultrapassa 2.200 caracteres. Ajuste o resumo ou os créditos antes de preparar.');return caption;
 }
-export function socialImageReady(a){return !!a.cover&&!/\/(og-giro63\.png|cerrado\.jpg)(?:$|\?)/.test(a.cover)&&['credit','cover_alt','photo_photographer','photo_source','photo_source_url','photo_license'].every(k=>String(a[k]||'').trim());}
+export function socialImageReady(a){return !!a.cover&&!/\/(og-giro63\.png|cerrado\.jpg)(?:$|\?)/.test(a.cover)&&['credit','cover_alt','photo_source_url'].every(k=>String(a[k]||'').trim());}
 export function eligibility(a,post,mode,connection,now=Date.now()){
  if(mode==='paused')return 'Fila do Instagram pausada.';
  if(a.archived_at||a.deleted_at)return 'Matéria arquivada ou na lixeira.';
@@ -45,7 +45,7 @@ export function eligibility(a,post,mode,connection,now=Date.now()){
  if(a.status!=='published')return 'Aguardando publicação da matéria no site.';
  if(a.blockers){try{if(JSON.parse(a.blockers).some(c=>c!=='IMAGE_PENDING'))return 'Conclua os bloqueios editoriais da matéria antes de enviar.';}catch{return 'Confira a classificação editorial da matéria.';}}
  if(Number(a.review_pending))return 'Aguardando conclusão da conferência editorial.';
- if(!socialImageReady(a))return 'Imagem, crédito ou licença pendentes.';
+ if(!socialImageReady(a))return 'Informe uma foto, o crédito, o texto alternativo e o endereço original.';
  if(post.source_version!==sourceVersion(a))return 'A matéria mudou. Atualize a preparação.';
  if(post.rights_version!==photoVersion(a)||!post.approved_by)return 'Autorize o uso desta fotografia nas redes sociais.';
  if(post.cancelled)return 'Envio cancelado pela redação.';
