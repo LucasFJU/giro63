@@ -1,7 +1,7 @@
 name: Coleta editorial Giro63
 on:
   schedule:
-    - cron: '17 */2 * * *'
+    - cron: '37 */2 * * *'
   workflow_dispatch:
 permissions:
   id-token: write
