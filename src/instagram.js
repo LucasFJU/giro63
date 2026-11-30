@@ -45,7 +45,8 @@ export async function mountInstagram(app,{db,requireUser,editor,checkCsrf,dataDi
   const state=randomBytes(32).toString('hex');await db.prepare('DELETE FROM instagram_oauth WHERE expires_at<?').run(Date.now());await db.prepare('INSERT INTO instagram_oauth(id,user_id,expires_at) VALUES(?,?,?)').run(createHash('sha256').update(state).digest('hex'),res.locals.user.id,Date.now()+600000);
   const url=new URL(configId?'https://www.facebook.com/dialog/oauth':'https://www.instagram.com/oauth/authorize');
   const authorization=configId?{config_id:configId,prompt:'login'}:{scope:'instagram_business_basic,instagram_business_content_publish',enable_fb_login:'0'};
-  url.search=new URLSearchParams({client_id:process.env.INSTAGRAM_APP_ID,redirect_uri:await callback(),response_type:'code',state,...authorization}).toString();res.redirect(url.href);
+  url.search=new URLSearchParams({client_id:process.env.INSTAGRAM_APP_ID,redirect_uri:await callback(),response_type:'code',state,...authorization}).toString();
+  res.set({'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}).render('instagram-authorize',{title:'Autorizar Instagram',authorizationUrl:url.href});
  });
  // SameSite=Strict does not send the panel session on the cross-site callback.
  // One-use state is bound to the editor who initiated the connection in the DB.
