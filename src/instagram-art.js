@@ -8,7 +8,7 @@ function lines(text,font,size,maxWidth){const result=[];let line='';for(const wo
 function paths(text,font,size,x,y,color){const run=font.layout(text),scale=size/font.unitsPerEm;let cursor=x,out='';for(let i=0;i<run.glyphs.length;i++){const p=run.positions[i];out+='<path fill="'+color+'" transform="translate('+(cursor+p.xOffset*scale)+' '+(y-p.yOffset*scale)+') scale('+scale+' '+(-scale)+')" d="'+run.glyphs[i].path.toSVG()+'"/>';cursor+=p.xAdvance*scale;}return out;}
 export async function renderInstagramArt(options){
  if(options.template&&!['navy','light','overlay'].includes(options.template))throw Error('Modelo inválido.');
- return renderGiroCard({...options,x:options.x??50,y:options.y??50,format:options.format||'feed',site:options.site||'giro63.vercel.app'});
+ return renderGiroCard({...options,x:options.x??50,y:options.y??50,format:options.format||'feed'});
 }
 
 const merriweather=create(readFileSync(new URL('fonts/merriweather-latin-700-normal.woff2',root)));
@@ -40,11 +40,11 @@ const cardLayouts={
  story:{height:1920,photo:930,tagX:56,tagY:907,textX:64,titleY:1049,titleWidth:970,titleSize:62,leading:69,summaryY:1285,summarySize:34,footerLine:1615,markX:82,markY:1729,footerY:1755,siteX:998}
 };
 
-async function renderGiroCard({image,headline,standfirst,category,x,y,format,site}){
+async function renderGiroCard({image,headline,standfirst,category,x,y,format}){
  const layout=cardLayouts[format],story=format==='story';
  if(!layout)throw Error('Formato inválido.');
  const {height,photo,tagX,tagY,textX,titleY,titleWidth,titleSize,leading,summaryY,summarySize,footerLine,markX,markY,footerY,siteX}=layout;
- const ink='#fbfcfe',muted='#d8e4ec';
+ const ink='#fbfcfe',muted='#d8e4ec',site='giro63.com.br';
  const summary=twoLineSummary(standfirst,summarySize,952);
  let titleLines,size=titleSize,lineHeight;
  for(;size>=44;size-=2){
