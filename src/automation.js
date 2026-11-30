@@ -108,7 +108,7 @@ export async function runAutomation(db,{readFeed=fetchFeed,generate=generateNews
           if(approvedImage)await db.prepare('UPDATE automation_items SET approved_cover=?,publication_counted=? WHERE id=?').run(approvedImage,publish?1:0,item.id);
           if(publish)await event(db,'Publicação automática: '+item.id+' · '+item.region,now);
           else await event(db,'Item em revisão: '+item.id+' · '+[...new Set(issues.blockers)].join(', ')+'; seguindo para outro candidato elegível.',now);
-          await syncInstagramArticle(db,saved.lastInsertRowid,{inTransaction:true});
+          await syncInstagramArticle(db,saved.lastInsertRowid,{becamePublished:publish,inTransaction:true});
         });processed++;
       }catch(error){await db.prepare('UPDATE automation_items SET state=?,note=?,updated_at=?,policy_version=1,blockers=? WHERE id=?').run(item.attempts+1>=2?'review':'failed',/Gemini|JSON|Campos|Texto/.test(error.message)?error.message.slice(0,200):error.name==='TimeoutError'?'Gemini excedeu o prazo de 35 segundos.':'Falha no processamento. Nova tentativa limitada.',new Date(now).toISOString(),JSON.stringify(['GENERATION_FAILED']),item.id);}
     }
