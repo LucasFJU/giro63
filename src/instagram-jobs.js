@@ -5,7 +5,7 @@ import {renderInstagramArt} from './instagram-art.js';
 import {unsealToken} from './instagram-meta.js';
 export async function socialEvent(db,postId,message){await db.prepare('INSERT INTO instagram_events(id,post_id,created_at,message) VALUES(?,?,?,?)').run(randomUUID(),postId,new Date().toISOString(),message.slice(0,1000));}
 export async function socialArticle(db,id){return db.prepare('SELECT a.*,COALESCE(i.review_pending,0) AS review_pending,i.blockers FROM articles a LEFT JOIN automation_items i ON i.article_id=a.id WHERE a.id=?').get(id);}
-export async function socialSettings(db){return Object.fromEntries((await db.prepare("SELECT key,value FROM settings WHERE key IN ('instagram_mode','instagram_activated_at','instagram_test_verified','public_url')").all()).map(x=>[x.key,x.value]));}
+export async function socialSettings(db){return Object.fromEntries((await db.prepare("SELECT key,value FROM settings WHERE key IN ('instagram_mode','instagram_activated_at','instagram_test_verified','instagram_destination','public_url')").all()).map(x=>[x.key,x.value]));}
 export async function syncInstagramArticle(db,id,{becamePublished=false,userId=null,inTransaction=false}={}){
  const action=async()=>{
   if(db.dialect==='postgres')await db.prepare('SELECT pg_advisory_xact_lock(6363)').get();
@@ -44,7 +44,8 @@ export async function runInstagram(db,{storage,readImage,meta,secret,allowPublis
  const deadline=Date.now()+45000,owner=randomUUID(),lease=await db.prepare('INSERT INTO automation_lock(id,owner,expires_at) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET owner=excluded.owner,expires_at=excluded.expires_at WHERE automation_lock.expires_at<?').run('instagram-runner',owner,now+180000,now);if(!lease.changes)return {message:'Uma execução do Instagram está em andamento.'};
  try{
   const settings=await socialSettings(db);if(settings.instagram_mode==='paused')return {message:'Instagram pausado.'};
-  const posts=await db.prepare("SELECT p.* FROM instagram_posts p WHERE p.cancelled=0 AND EXISTS(SELECT 1 FROM instagram_deliveries d WHERE d.post_id=p.id AND d.state NOT IN ('published','cancelled')) ORDER BY CASE WHEN p.auto_candidate=1 OR p.test_requested=1 THEN 0 ELSE 1 END,p.updated_at LIMIT 50").all();let prepared=0,sent=0;
+  const feedOnly=settings.instagram_destination==='feed';
+  const posts=await db.prepare("SELECT p.* FROM instagram_posts p WHERE p.cancelled=0 AND EXISTS(SELECT 1 FROM instagram_deliveries d WHERE d.post_id=p.id AND (?=0 OR d.target='feed') AND d.state NOT IN ('published','cancelled')) ORDER BY CASE WHEN p.auto_candidate=1 OR p.test_requested=1 THEN 0 ELSE 1 END,p.updated_at LIMIT 50").all(Number(feedOnly));let prepared=0,sent=0;
   let connection=await db.prepare("SELECT * FROM instagram_connection WHERE id='main'").get();
   if(!meta.unified&&connection&&Number(connection.expires_at)>now&&Number(connection.expires_at)<now+7*86400000&&Date.parse(connection.updated_at)<now-86400000&&allowPublish){try{const refreshed=await meta.refresh(unsealToken(connection.token_cipher,secret));if(refreshed.access_token&&refreshed.expires_in){const {sealToken}=await import('./instagram-meta.js');await db.prepare("UPDATE instagram_connection SET token_cipher=?,expires_at=?,updated_at=? WHERE id='main'").run(sealToken(refreshed.access_token,secret),now+Number(refreshed.expires_in)*1000,new Date(now).toISOString());connection=await db.prepare("SELECT * FROM instagram_connection WHERE id='main'").get();}}catch{await socialEvent(db,null,'Não foi possível renovar a conexão. Reconecte se o prazo expirar.');}}
   if(connection){try{unsealToken(connection.token_cipher,secret);}catch{connection=null;await socialEvent(db,null,'A proteção das credenciais mudou. Reconecte a conta do Instagram.');}}
@@ -58,7 +59,7 @@ export async function runInstagram(db,{storage,readImage,meta,secret,allowPublis
    if(!post.feed_path||freshArtNeeded){try{await prepareInstagramArt(db,post,storage,readImage);prepared++;post=await db.prepare('SELECT * FROM instagram_posts WHERE id=?').get(post.id);}catch(error){await db.prepare('UPDATE instagram_posts SET error=?,updated_at=? WHERE id=?').run(error.message.slice(0,500),new Date().toISOString(),post.id);}break;}
    const blocked=eligibility(a,post,settings.instagram_mode,connection,now);
    if(blocked){await db.prepare("UPDATE instagram_deliveries SET state='waiting',error=? WHERE post_id=? AND state NOT IN ('published','cancelled','publishing','uncertain')").run(blocked,post.id);await db.prepare('UPDATE instagram_posts SET updated_at=? WHERE id=?').run(new Date().toISOString(),post.id);continue;}
-   const deliveries=await db.prepare("SELECT * FROM instagram_deliveries WHERE post_id=? AND state NOT IN ('published','cancelled') ORDER BY target").all(post.id);
+   const deliveries=await db.prepare("SELECT * FROM instagram_deliveries WHERE post_id=? AND (?=0 OR target='feed') AND state NOT IN ('published','cancelled') ORDER BY target").all(post.id,Number(feedOnly));
    for(const d of deliveries){
     if(blocked){if(!['publishing','uncertain'].includes(d.state))await db.prepare("UPDATE instagram_deliveries SET state='waiting',error=? WHERE post_id=? AND target=?").run(blocked,post.id,d.target);continue;}
     if(Date.now()>deadline-15000)break;
