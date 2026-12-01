@@ -22,7 +22,7 @@ test('cards usam os blocos de subtítulo conforme o tamanho do texto, sem marca 
  const examples=[
   ['Atendimento nas UPAs de Palmas continua parcial devido a salários atrasados de médicos',3],
   ['Relatório aponta que 9,1 milhões de alunos negros frequentam escolas sem saneamento básico pleno em várias cidades brasileiras',2],
-  ['Concursos públicos no Tocantins oferecem vagas com remuneração de até R$ 21,9 mil',1,'Seleções no Tocantins oferecem salários de até R$ 21,9 mil.']
+  ['Concursos públicos no Tocantins oferecem vagas com remuneração de até R$ 21,9 mil',3,'Seleções no Tocantins oferecem salários de até R$ 21,9 mil.']
  ];
  const standfirst='Profissionais de saúde cobram três meses de vencimentos atrasados e mantêm atendimento restrito apenas a urgências e emergências na capital.';
  for(const [format,offset] of [['feed',0],['fallback',-90],['story',200]]){

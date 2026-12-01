@@ -62,15 +62,13 @@ function threeLineSummary(words,size,maxWidth){
 }
 function summaryLines(text,size,maxWidth,limit,formatLabel){
  const words=cardWords(text),full=words.join(' ');
- if(!full)throw Error('Escreva um subtítulo para a arte.');
- const fullWidth=width(full,inter,size);
- if(fullWidth<=maxWidth)return [full];
- const two=twoLineSummary(words,size,maxWidth);
- if(limit===3&&(!two||fullWidth>=maxWidth*1.5)){
-  const three=threeLineSummary(words,size,maxWidth);
-  if(three)return three;
- }
- if(two)return two;
+ if(words.length<limit)throw Error('Amplie o subtítulo para ocupar '+(limit===3?'três':'duas')+' linhas em '+formatLabel+'.');
+ const lineCount=width(full,inter,size)/maxWidth;
+ const wrap=limit===3?threeLineSummary:twoLineSummary;
+ // Give short subtitles proportionate lines, while letting long ones use the entire block.
+ const balancedWidth=maxWidth*lineCount/limit*1.3;
+ const result=lineCount<limit*.5?wrap(words,size,balancedWidth)||wrap(words,size,maxWidth):wrap(words,size,maxWidth);
+ if(result)return result;
  throw Error('Resumo longo para '+formatLabel+'. Encurte o subtítulo para caber em '+(limit===3?'três':'duas')+' linhas.');
 }
 const cardLayouts={
