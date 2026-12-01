@@ -27,7 +27,7 @@ test('cards usam os blocos de subtítulo conforme o tamanho do texto, sem marca 
  const standfirst='Profissionais de saúde cobram três meses de vencimentos atrasados e mantêm atendimento restrito apenas a urgências e emergências na capital.';
  for(const [format,offset] of [['feed',0],['fallback',-90],['story',200]]){
   for(const [headline,expected,summary=standfirst] of examples){
-   const summaryDetails=summary===standfirst?[]:['As oportunidades incluem seleções com inscrições abertas em diferentes municípios e abrangem vários níveis de escolaridade.'];
+   const summaryDetails=summary===standfirst?[]:['As seleções têm inscrições abertas em vários municípios e abrangem diferentes níveis de escolaridade.'];
    const art=await renderInstagramArt({image,headline,standfirst:summary,summaryDetails,category:'Saúde',format});
    const {data,info}=await sharp(art).extract({left:68,top:1069+offset,width:936,height:135}).raw().toBuffer({resolveWithObject:true});
    let count=0,last=-20,rightmost=0;
@@ -36,6 +36,7 @@ test('cards usam os blocos de subtítulo conforme o tamanho do texto, sem marca 
     for(let x=0;x<info.width;x++)if(data[(y*info.width+x)*info.channels]>160){bright++;rightmost=Math.max(rightmost,x);}
     if(bright<9)continue;
     if(y-last>10)count++;
+    if(expected===3&&count===3)for(let x=470;x<info.width;x++)assert.ok(data[(y*info.width+x)*info.channels]<160,format);
     last=y;
    }
    assert.equal(count,expected,format);

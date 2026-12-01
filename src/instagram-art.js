@@ -44,7 +44,7 @@ function twoLineSummary(words,size,maxWidth){
  }
  return null;
 }
-function threeLineSummary(words,size,maxWidth){
+function threeLineSummary(words,size,maxWidth,lastWidth){
  let fallback;
  for(let first=words.length-2;first>=1;first--){
   const firstLine=words.slice(0,first).join(' ');
@@ -52,7 +52,7 @@ function threeLineSummary(words,size,maxWidth){
   for(let second=words.length-1;second>first;second--){
    const secondLine=words.slice(first,second).join(' ');
    const lastLine=words.slice(second).join(' ');
-   if(width(secondLine,inter,size)>maxWidth||width(lastLine,inter,size)>maxWidth)continue;
+   if(width(secondLine,inter,size)>maxWidth||width(lastLine,inter,size)>lastWidth)continue;
    const result=[firstLine,secondLine,lastLine];
    if(second<words.length-1)return result;
    fallback??=result;
@@ -64,7 +64,7 @@ function summaryLines(text,size,maxWidth,limit,formatLabel,details){
  const words=cardWords(text),full=words.join(' ');
  if(words.length<limit)throw Error('Amplie o subtítulo para ocupar '+(limit===3?'três':'duas')+' linhas em '+formatLabel+'.');
  const lineCount=width(full,inter,size)/maxWidth;
- const wrap=limit===3?threeLineSummary:twoLineSummary;
+ const wrap=limit===3?(parts,fontSize,lineWidth)=>threeLineSummary(parts,fontSize,lineWidth,maxWidth/2):twoLineSummary;
  if(lineCount<limit*.65){
   const sentence=/[.!?…]$/.test(full)?full:full+'.';
   const normalized=full.replace(/[.!?…]+$/,'').toLocaleLowerCase('pt-BR');
@@ -89,7 +89,7 @@ function summaryLines(text,size,maxWidth,limit,formatLabel,details){
  const balancedWidth=maxWidth*lineCount/limit*1.3;
  const result=lineCount<limit*.5?wrap(words,size,balancedWidth)||wrap(words,size,maxWidth):wrap(words,size,maxWidth);
  if(result)return result;
- throw Error('Resumo longo para '+formatLabel+'. Encurte o subtítulo para caber em '+(limit===3?'três':'duas')+' linhas.');
+ throw Error('Resumo longo para '+formatLabel+'. '+(limit===3?'Encurte o subtítulo para caber em três linhas, com a última até a metade da largura.':'Encurte o subtítulo para caber em duas linhas.'));
 }
 const cardLayouts={
  feed:{label:'Feed 3:4',height:1440,photo:730,tagY:702,titleY:822,summaryY:1121,footerLine:1254,markY:1320,footerY:1343},
