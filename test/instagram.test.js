@@ -17,6 +17,32 @@ test('artes são JPEG em 3:4, 4:5 e 9:16 com fontes locais; textos grandes são 
  for(const [format,height] of [['feed',1440],['fallback',1350],['story',1920]]){const result=await sharp(await renderInstagramArt({...input,format})).metadata();assert.equal(result.format,'jpeg');assert.equal(result.width,1080);assert.equal(result.height,height);assert.equal(result.hasAlpha,false);}
  await assert.rejects(renderInstagramArt({...input,headline:'Título de teste muito longo '.repeat(20)}),/Título longo|não cabem/);
 });
+test('cards com títulos de três e quatro linhas usam os respectivos blocos de subtítulo, sem marca na foto',async()=>{
+ const image=await sharp({create:{width:1080,height:930,channels:3,background:'#263f56'}}).png().toBuffer();
+ const examples=[
+  ['Atendimento nas UPAs de Palmas continua parcial devido a salários atrasados de médicos',3],
+  ['Relatório aponta que 9,1 milhões de alunos negros frequentam escolas sem saneamento básico pleno em várias cidades brasileiras',2]
+ ];
+ const standfirst='Profissionais de saúde cobram três meses de vencimentos atrasados e mantêm atendimento restrito apenas a urgências e emergências na capital.';
+ for(const [format,offset] of [['feed',0],['fallback',-90],['story',200]]){
+  for(const [headline,expected] of examples){
+   const art=await renderInstagramArt({image,headline,standfirst,category:'Saúde',format});
+   const {data,info}=await sharp(art).extract({left:68,top:1069+offset,width:936,height:135}).raw().toBuffer({resolveWithObject:true});
+   let count=0,last=-20;
+   for(let y=0;y<info.height;y++){
+    let bright=0;
+    for(let x=0;x<info.width;x++)if(data[(y*info.width+x)*info.channels]>160)bright++;
+    if(bright<9)continue;
+    if(y-last>10)count++;
+    last=y;
+   }
+   assert.equal(count,expected,format);
+   const photoCorner=await sharp(art).extract({left:905,top:45,width:115,height:110}).raw().toBuffer();
+   assert.ok(photoCorner.every(channel=>channel<100),'canto da foto sem marca branca');
+  }
+ }
+ await assert.rejects(renderInstagramArt({image,headline:examples[0][0],standfirst:'Duas palavras',category:'Saúde'}),/pelo menos três palavras/);
+});
 test('fila é idempotente, não envia artigos antigos e invalida alterações e direitos da foto',async()=>{
  const f=await fixture();try{const [p1,p2]=await Promise.all([syncInstagramArticle(f.db,f.id),syncInstagramArticle(f.db,f.id)]);assert.equal(p1.id,p2.id);assert.equal(f.db.prepare('SELECT count(*) n FROM instagram_posts').get().n,1);assert.equal(p1.auto_candidate,0);
  const a=f.db.prepare('SELECT * FROM articles').get();assert.match(eligibility({...a,review_pending:1},p1,'auto',{}),/conferência/);
@@ -57,6 +83,17 @@ test('painel prepara artes privadas, valida autorização e bloqueia autores de 
  await editor.post('/admin/noticias/'+id+'/instagram/salvar').type('form').send(cropPayload).expect(302);assert.equal(db.prepare('SELECT photo_x FROM instagram_posts WHERE article_id=?').get(id).photo_x,37);
  await editor.post('/admin/noticias/'+id+'/instagram/salvar').type('form').send({...cropPayload,photo_x:101}).expect(400);assert.equal(db.prepare('SELECT photo_x FROM instagram_posts WHERE article_id=?').get(id).photo_x,37);
 await request(server).get('/admin/noticias/'+id+'/instagram/arte/feed').expect(302);const image=await editor.get('/admin/noticias/'+id+'/instagram/arte/feed').expect(200);assert.equal((await sharp(image.body).metadata()).width,1080);
+ const previousArt='previous-layout-feed.jpg';
+ const socialPost=db.prepare("UPDATE instagram_posts SET feed_path=? WHERE article_id=? RETURNING id").get(previousArt,id);
+ db.prepare("UPDATE instagram_deliveries SET state='published',media_id='published-feed' WHERE post_id=? AND target='feed'").run(socialPost.id);
+ const studio='/admin/noticias/'+id+'/instagram';
+ await editor.get(studio).expect(200);
+ const refreshed=await editor.get(studio+'/arte/feed').expect(200);
+ const downloaded=await editor.get(studio+'/arte/feed?download=1').expect(200).expect('Content-Disposition',/attachment/);
+ assert.deepEqual(refreshed.body,image.body);
+ assert.deepEqual(downloaded.body,refreshed.body);
+ assert.equal(db.prepare('SELECT feed_path FROM instagram_posts WHERE id=?').get(socialPost.id).feed_path,previousArt);
+ assert.equal(db.prepare("SELECT media_id FROM instagram_deliveries WHERE post_id=? AND target='feed'").get(socialPost.id).media_id,'published-feed');
  db.prepare('UPDATE articles SET author_id=1').run();await author.get('/admin/noticias/'+id+'/instagram').expect(403);
  await editor.post('/admin/instagram/config').type('form').send({_csrf:csrf(preview),mode:'auto',test_verified:'on'}).expect(302);assert.equal(db.prepare("SELECT value FROM settings WHERE key='instagram_mode'").get().value,'prepare');
  assert.doesNotMatch((await editor.get('/admin/instagram').expect(200)).text,/token_cipher/);await request(server).post('/internal/instagram/run').expect(401);

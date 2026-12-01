@@ -3,7 +3,8 @@ import {transaction} from './postgres.js';
 import {initializeInstagram} from './instagram-schema.js';
 import {instagramStorage} from './instagram-storage.js';
 import {metaClient,sealToken} from './instagram-meta.js';
-import {syncInstagramArticle,prepareInstagramArt,instagramArtAssetVersion,runInstagram,socialArticle,socialSettings,socialEvent} from './instagram-jobs.js';
+import {syncInstagramArticle,prepareInstagramArt,instagramArtAssetVersion,instagramArtOptions,runInstagram,socialArticle,socialSettings,socialEvent} from './instagram-jobs.js';
+import {renderInstagramArt} from './instagram-art.js';
 import {articleLink,photoVersion,sourceVersion,socialImageReady,eligibility,publicCaption,socialHeadline} from './instagram-content.js';
 import {authorizeWorkflow} from './workflow-auth.js';
 export const socialLabels={prepared:'Preparado',waiting:'Aguardando liberação',creating:'Preparando envio',ready:'Na fila',publishing:'Enviando',published:'Publicado',error:'Erro',uncertain:'Conferir no Instagram',cancelled:'Cancelado'};
@@ -20,7 +21,7 @@ export async function mountInstagram(app,{db,requireUser,editor,checkCsrf,dataDi
   const a=await article(req,res);if(!a)return;
   let post=await db.prepare('SELECT * FROM instagram_posts WHERE article_id=?').get(a.id);const settings=await socialSettings(db),connection=await db.prepare("SELECT username,account_type,expires_at FROM instagram_connection WHERE id='main'").get();
   if(req.method==='GET'&&post?.feed_path&&!post.feed_path.includes(instagramArtAssetVersion(post))&&post.source_version===sourceVersion(a)){
-   const protectedDelivery=await db.prepare("SELECT target FROM instagram_deliveries WHERE post_id=? AND state IN ('published','publishing','uncertain') LIMIT 1").get(post.id);
+   const protectedDelivery=await db.prepare("SELECT target FROM instagram_deliveries WHERE post_id=? AND (container_id<>'' OR state IN ('creating','ready','published','publishing','uncertain')) LIMIT 1").get(post.id);
    if(!protectedDelivery){try{await prepareInstagramArt(db,post,storage,readImage);post=await db.prepare('SELECT * FROM instagram_posts WHERE id=?').get(post.id);}catch{error='Não foi possível atualizar as artes anteriores. Confira os textos e clique em Salvar e gerar artes.';}}
   }
   res.render('instagram-edit',{title:'Instagram da matéria',article:a,publicCaption,socialHeadline,post:req.method==='POST'&&req.path.endsWith('/salvar')&&post?{...post,...Object.fromEntries(['caption','headline','standfirst','rights_note','photo_x','photo_y'].filter(k=>typeof req.body[k]==='string').map(k=>[k,req.body[k]]))}:post,error,link:articleLink(a,settings.public_url||'https://giro63.vercel.app'),deliveries:post?await db.prepare('SELECT * FROM instagram_deliveries WHERE post_id=? ORDER BY target').all(post.id):[],socialLabels,blocked:post?eligibility(a,post,settings.instagram_mode,connection):'',stale:post&&post.source_version!==sourceVersion(a),rightsValid:post&&post.rights_version===photoVersion(a),events:post?await db.prepare('SELECT created_at,message FROM instagram_events WHERE post_id=? ORDER BY created_at DESC LIMIT 10').all(post.id):[]});
@@ -97,7 +98,20 @@ export async function mountInstagram(app,{db,requireUser,editor,checkCsrf,dataDi
    await socialEvent(db,post.id,'Material social editado por '+res.locals.user.id+(req.body.social_rights==='on'?' · autorização social registrada.':'.'));
   });const updated=await db.prepare('SELECT * FROM instagram_posts WHERE id=?').get(post.id);await prepareInstagramArt(db,updated,storage,readImage);app.locals.kickInstagram();res.redirect('/admin/noticias/'+a.id+'/instagram');}catch(error){res.status(400);await editorPage(req,res,error.message);}
  });
- app.get('/admin/noticias/:id/instagram/arte/:format',requireUser,async(req,res)=>{const a=await article(req,res);if(!a)return;const post=await db.prepare('SELECT * FROM instagram_posts WHERE article_id=?').get(a.id),field={feed:'feed_path',fallback:'fallback_path',story:'story_path'}[req.params.format];if(!post||!field||!post[field])return res.sendStatus(404);try{const bytes=await storage.read(post[field]);res.type('image/jpeg');if(req.query.download==='1')res.attachment('giro63-'+a.id+'-'+req.params.format+'.jpg');res.send(bytes);}catch{res.sendStatus(404);}});
+ app.get('/admin/noticias/:id/instagram/arte/:format',requireUser,async(req,res)=>{
+  const a=await article(req,res);if(!a)return;
+  const format=req.params.format,field={feed:'feed_path',fallback:'fallback_path',story:'story_path'}[format];
+  const post=await db.prepare('SELECT * FROM instagram_posts WHERE article_id=?').get(a.id);
+  if(!post||!field||!post[field])return res.sendStatus(404);
+  try{
+   // Render the latest layout for Studio without replacing files referenced by past deliveries.
+   const needsPreview=a.cover&&post.source_version===sourceVersion(a)&&!post[field].includes(instagramArtAssetVersion(post));
+   const bytes=needsPreview?await renderInstagramArt({...await instagramArtOptions(db,a,post,readImage),format}):await storage.read(post[field]);
+   res.type('image/jpeg');
+   if(req.query.download==='1')res.attachment('giro63-'+a.id+'-'+format+'.jpg');
+   res.send(bytes);
+  }catch{res.sendStatus(404);}
+ });
  app.post('/admin/noticias/:id/instagram/:action',requireUser,editor,checkCsrf,async(req,res)=>{
   const a=await article(req,res);if(!a)return;const post=await db.prepare('SELECT * FROM instagram_posts WHERE article_id=?').get(a.id);if(!post)return res.sendStatus(404);
   if(req.params.action==='cancelar'){await db.prepare('UPDATE instagram_posts SET cancelled=1,test_requested=0 WHERE id=?').run(post.id);await db.prepare("UPDATE instagram_deliveries SET state='cancelled' WHERE post_id=? AND state NOT IN ('published','publishing','uncertain')").run(post.id);await socialEvent(db,post.id,'Envio cancelado pelo editor '+res.locals.user.id);}
