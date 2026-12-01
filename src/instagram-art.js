@@ -72,11 +72,16 @@ function summaryLines(text,size,maxWidth,limit,formatLabel,details){
   for(const detail of details){
    const candidate=detail.toLocaleLowerCase('pt-BR');
    if(candidate.includes(normalized)||normalized.includes(candidate.replace(/[.!?…]+$/,'')))continue;
-   const combined=cardWords(sentence+' '+detail);
-   const combinedWidth=width(combined.join(' '),inter,size);
-   if(combinedWidth<=mostFilled||combinedWidth>maxWidth*limit)continue;
-   const parts=wrap(combined,size,Math.min(maxWidth,combinedWidth/limit*1.25));
-   if(parts){best=parts;mostFilled=combinedWidth;}
+   // Prefer retaining the full standfirst. If it cannot share the block with
+   // the detail, a complete sentence from the article can stand on its own.
+   for(const wording of [sentence+' '+detail,detail]){
+    const candidateWords=cardWords(wording);
+    const candidateWidth=width(candidateWords.join(' '),inter,size);
+    if(candidateWidth<=mostFilled||candidateWidth>maxWidth*limit)continue;
+    if(wording===detail&&candidateWidth<maxWidth*limit*.57)continue;
+    const parts=wrap(candidateWords,size,Math.min(maxWidth,candidateWidth/limit*1.25))||wrap(candidateWords,size,maxWidth);
+    if(parts){best=parts;mostFilled=candidateWidth;if(wording!==detail)break;}
+   }
   }
   if(best)return best;
  }
