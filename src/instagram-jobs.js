@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {transaction} from './postgres.js';
-import {sourceVersion,photoVersion,captionFor,publicCaption,socialHeadline,articleLink,digest,eligibility,socialImageReady} from './instagram-content.js';
+import {sourceVersion,photoVersion,captionFor,cardSummaryDetails,publicCaption,socialHeadline,articleLink,digest,eligibility,socialImageReady} from './instagram-content.js';
 import {renderInstagramArt} from './instagram-art.js';
 import {unsealToken} from './instagram-meta.js';
 export async function socialEvent(db,postId,message){await db.prepare('INSERT INTO instagram_events(id,post_id,created_at,message) VALUES(?,?,?,?)').run(randomUUID(),postId,new Date().toISOString(),message.slice(0,1000));}
@@ -29,10 +29,10 @@ export async function syncInstagramArticle(db,id,{becamePublished=false,userId=n
   await socialEvent(db,postId,'Preparação criada; não equivale a autorização de envio.');return db.prepare('SELECT * FROM instagram_posts WHERE id=?').get(postId);
  };return inTransaction?action():transaction(db,action);
 }
-export const instagramArtAssetVersion=post=>digest(JSON.stringify(['art-v21-blocagem-obrigatoria',post.source_version,post.headline,post.standfirst,post.photo_x,post.photo_y]));
+export const instagramArtAssetVersion=post=>digest(JSON.stringify(['art-v22-resumo-editorial',post.source_version,post.headline,post.standfirst,post.photo_x,post.photo_y]));
 export async function instagramArtOptions(db,a,post,readImage){
  const category=(await db.prepare('SELECT name FROM editorial_categories WHERE slug=?').get(a.category))?.name||a.category;
- return {image:await readImage(a.cover),headline:socialHeadline(post.headline),standfirst:post.standfirst,category,x:post.photo_x,y:post.photo_y,template:post.art_template};
+ return {image:await readImage(a.cover),headline:socialHeadline(post.headline),standfirst:post.standfirst,summaryDetails:cardSummaryDetails(a.body),category,x:post.photo_x,y:post.photo_y,template:post.art_template};
 }
 export async function prepareInstagramArt(db,post,storage,readImage){
  const a=await socialArticle(db,post.article_id);if(!a||!a.cover)throw Error('Escolha uma imagem de capa para preparar as artes. A autorização para envio é conferida separadamente.');

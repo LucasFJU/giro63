@@ -60,11 +60,26 @@ function threeLineSummary(words,size,maxWidth){
  }
  return fallback;
 }
-function summaryLines(text,size,maxWidth,limit,formatLabel){
+function summaryLines(text,size,maxWidth,limit,formatLabel,details){
  const words=cardWords(text),full=words.join(' ');
  if(words.length<limit)throw Error('Amplie o subtítulo para ocupar '+(limit===3?'três':'duas')+' linhas em '+formatLabel+'.');
  const lineCount=width(full,inter,size)/maxWidth;
  const wrap=limit===3?threeLineSummary:twoLineSummary;
+ if(lineCount<limit*.65){
+  const sentence=/[.!?…]$/.test(full)?full:full+'.';
+  const normalized=full.replace(/[.!?…]+$/,'').toLocaleLowerCase('pt-BR');
+  let best,mostFilled=width(full,inter,size);
+  for(const detail of details){
+   const candidate=detail.toLocaleLowerCase('pt-BR');
+   if(candidate.includes(normalized)||normalized.includes(candidate.replace(/[.!?…]+$/,'')))continue;
+   const combined=cardWords(sentence+' '+detail);
+   const combinedWidth=width(combined.join(' '),inter,size);
+   if(combinedWidth<=mostFilled||combinedWidth>maxWidth*limit)continue;
+   const parts=wrap(combined,size,Math.min(maxWidth,combinedWidth/limit*1.25));
+   if(parts){best=parts;mostFilled=combinedWidth;}
+  }
+  if(best)return best;
+ }
  // Give short subtitles proportionate lines, while letting long ones use the entire block.
  const balancedWidth=maxWidth*lineCount/limit*1.3;
  const result=lineCount<limit*.5?wrap(words,size,balancedWidth)||wrap(words,size,maxWidth):wrap(words,size,maxWidth);
@@ -77,7 +92,7 @@ const cardLayouts={
  story:{label:'Story 9:16',height:1920,photo:930,tagY:902,titleY:1022,summaryY:1321,footerLine:1615,markY:1729,footerY:1755}
 };
 
-async function renderGiroCard({image,headline,standfirst,category,x,y,format}){
+async function renderGiroCard({image,headline,standfirst,category,x,y,format,summaryDetails=[]}){
  const layout=cardLayouts[format];
  if(!layout)throw Error('Formato inválido.');
  const {height,photo,tagY,titleY,summaryY,footerLine,markY,footerY}=layout;
@@ -90,7 +105,7 @@ async function renderGiroCard({image,headline,standfirst,category,x,y,format}){
   if(titleLines.length*lineHeight<=summaryY-titleY-28)break;
  }
  if(size<44)throw Error('Título e resumo não cabem na arte. Ajuste os textos sociais.');
- const summary=summaryLines(standfirst,summarySize,936,titleLines.length===3?3:2,layout.label);
+ const summary=summaryLines(standfirst,summarySize,936,titleLines.length===3?3:2,layout.label,summaryDetails);
  const summaryTop=titleLines.length===3?titleY+titleLines.length*lineHeight+28:summaryY;
  const labelSize=26,tagHeight=61;
  const label=String(category).toLocaleUpperCase('pt-BR'),labelWidth=width(label,interBold,labelSize);

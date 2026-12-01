@@ -16,11 +16,18 @@ export function socialHeadline(value){
  for(const [pattern,replacement] of socialPhrases)headline=headline.replace(pattern,replacement);
  return headline;
 }
+function editorialParagraphs(body){
+ return Array.from(String(body||'').matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi),m=>clean(m[1])).filter(p=>p&&!/^(Conteúdo preparado|Leia (também|mais|a publicação original))/i.test(p));
+}
+export function cardSummaryDetails(body){
+ const segmenter=new Intl.Segmenter('pt-BR',{granularity:'sentence'});
+ return editorialParagraphs(body).flatMap(paragraph=>Array.from(segmenter.segment(paragraph),part=>part.segment.trim())).filter(sentence=>sentence.length>=35&&sentence.length<=300).slice(0,16);
+}
 export function captionFor(a,url,tags=[]){
  const summary=clean(a.summary),credit=a.credit?'Imagem: '+clean(a.credit).replace(/[.]+$/,'')+'.':'',source=a.sources?'Fonte: '+clean(a.sources).replace(/https?:\/\/\S+/gi,'').replace(/[\s—–|:-]+$/g,''):'';
  const hashtags=tags.slice(0,3).map(t=>clean(t.name||t).replace(/[^\p{L}\p{N}]/gu,'')).filter(Boolean).map(t=>'#'+t).join(' ');
  // Extractive preparation: never paraphrase allegations, numbers or names.
- const paragraphs=Array.from(String(a.body||'').matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi),m=>clean(m[1])).filter(p=>p&&!/^(Conteúdo preparado|Leia (também|mais|a publicação original))/i.test(p));
+ const paragraphs=editorialParagraphs(a.body);
  const lead=summary||paragraphs[0]||'';
  const footer=[source,publicCaption(credit)].filter(Boolean).join('\n');
  const parts=[socialHeadline(a.title),lead];
@@ -44,8 +51,10 @@ export function eligibility(a,post,mode,connection,now=Date.now()){
  if(a.demo)return 'Conteúdo demonstrativo não é enviado ao Instagram.';
  if(a.status!=='published')return 'Aguardando publicação da matéria no site.';
  if(a.blockers){try{if(JSON.parse(a.blockers).some(c=>c!=='IMAGE_PENDING'))return 'Conclua os bloqueios editoriais da matéria antes de enviar.';}catch{return 'Confira a classificação editorial da matéria.';}}
+ if(Number(a.review_pending))return 'Aguardando conclusão da conferência editorial.';
  if(!socialImageReady(a))return 'Informe uma foto, o crédito, o texto alternativo e o endereço original.';
  if(post.source_version!==sourceVersion(a))return 'A matéria mudou. Atualize a preparação.';
+ if(post.rights_version!==photoVersion(a)||!post.approved_by)return 'Autorize o uso desta fotografia nas redes sociais.';
  if(post.cancelled)return 'Envio cancelado pela redação.';
  if(!connection||Number(connection.expires_at)<=now)return 'Conecte novamente a conta empresarial do Instagram.';
  if(mode!=='auto'&&!post.test_requested)return 'Modo de preparação: envio automático desativado.';
