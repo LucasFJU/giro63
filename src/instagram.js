@@ -7,6 +7,7 @@ import {syncInstagramArticle,prepareInstagramArt,instagramArtAssetVersion,instag
 import {renderInstagramArt} from './instagram-art.js';
 import {articleLink,photoVersion,sourceVersion,socialImageReady,eligibility,publicCaption,socialHeadline} from './instagram-content.js';
 import {authorizeWorkflow} from './workflow-auth.js';
+import {dayInSaoPaulo} from './reader-experience.js';
 export const socialLabels={prepared:'Preparado',waiting:'Aguardando liberação',creating:'Preparando envio',ready:'Na fila',publishing:'Enviando',published:'Publicado',error:'Erro',uncertain:'Conferir no Instagram',cancelled:'Cancelado'};
 export async function mountInstagram(app,{db,requireUser,editor,checkCsrf,dataDir,readImage,secret,background=false,waitUntil,storage:providedStorage,meta:providedMeta}){
  await initializeInstagram(db);
@@ -123,6 +124,36 @@ export async function mountInstagram(app,{db,requireUser,editor,checkCsrf,dataDi
    await db.prepare("UPDATE instagram_deliveries SET state='prepared',container_id='',attempts=0,next_attempt_at=0,error='' WHERE post_id=? AND state='error'").run(post.id);app.locals.kickInstagram();
   }else return res.sendStatus(404);
   res.redirect('/admin/noticias/'+a.id+'/instagram');
+ });
+ app.post('/admin/instagram/repor-feed',requireUser,editor,checkCsrf,async(req,res)=>{
+  const dates=[...new Set([req.body.first_day,req.body.second_day])].filter(day=>/^\d{4}-\d{2}-\d{2}$/.test(day||'')&&Number.isFinite(Date.parse(day+'T12:00:00Z'))).sort();
+  if(!dates.length||dates.at(-1)>dayInSaoPaulo(Date.now())||req.body.removed!=='yes')return res.sendStatus(400);
+  const settings=await socialSettings(db);
+  const connection=await db.prepare("SELECT * FROM instagram_connection WHERE id='main'").get();
+  if(connection?.username?.toLowerCase()!=='portalgiro63'||settings.instagram_mode==='paused')return res.sendStatus(409);
+  const rows=await db.prepare("SELECT id,title,published_at FROM articles WHERE status='published' AND archived_at='' AND deleted_at='' AND published_at>=? AND published_at<=? ORDER BY published_at,id LIMIT 100").all(dates[0],new Date(Date.parse(dates.at(-1)+'T12:00:00Z')+86400000).toISOString());
+  const results=[];
+  for(const row of rows){
+   if(!dates.includes(dayInSaoPaulo(Date.parse(row.published_at))))continue;
+   const current=await socialArticle(db,row.id);
+   const post=await syncInstagramArticle(db,row.id,{userId:res.locals.user.id});
+   const reason=eligibility(current,{...post,test_requested:2,cancelled:0},settings.instagram_mode,connection);
+   if(reason){results.push([row.title,reason]);continue;}
+   const outcome=await transaction(db,async()=>{
+    if(db.dialect==='postgres')await db.prepare('SELECT pg_advisory_xact_lock(6363)').get();
+    const feed=await db.prepare("SELECT * FROM instagram_deliveries WHERE post_id=? AND target='feed'").get(post.id);
+    if(!feed||['creating','ready','publishing','uncertain'].includes(feed.state))return 'Envio em andamento ou incerto.';
+    const marker='Reposição solicitada para o feed em '+dayInSaoPaulo(Date.now());
+    if(await db.prepare('SELECT id FROM instagram_events WHERE post_id=? AND message LIKE ? LIMIT 1').get(post.id,marker+'%'))return 'Reposição já solicitada.';
+    await socialEvent(db,post.id,marker+' · editor '+res.locals.user.id+' · ID anterior '+(feed.media_id||'sem envio'));
+    await db.prepare("UPDATE instagram_posts SET test_requested=2,cancelled=0,feed_path='',updated_at=? WHERE id=?").run(new Date().toISOString(),post.id);
+    await db.prepare("UPDATE instagram_deliveries SET state='prepared',ratio='3:4',container_id='',media_id='',attempts=0,next_attempt_at=0,error='' WHERE post_id=? AND target='feed'").run(post.id);
+    return 'Reposto na fila do Feed.';
+   });
+   results.push([row.title,outcome]);
+  }
+  app.locals.kickInstagram();
+  res.type('text/plain').send(results.map(([title,status])=>status+' '+title).join('\n')||'Nenhuma matéria encontrada para as datas.');
  });
  app.post('/internal/instagram/run',async(req,res)=>{const token=String(req.get('authorization')||'').replace(/^Bearer /,'');if(!await authorizeWorkflow(db,token,{workflow:'instagram-publishing.yml',audience:'giro63-instagram'}))return res.sendStatus(401);res.set('Cache-Control','no-store').json(await processQueue());});
  return {storage,process:processQueue};
