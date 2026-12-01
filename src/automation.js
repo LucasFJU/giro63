@@ -168,7 +168,7 @@ export function mountAutomation(app,{db,requireUser,editor,checkCsrf,storeImage}
     const note=String(req.body.note||'').trim().slice(0,2000),feed=String(req.body.feed||'').trim().slice(0,1000),approved=req.body.approved==='on'?1:0,active=req.body.active==='on'?1:0;
     try{if(feed)approvedUrl(feed,source.hosts.split(','));if((active||approved)&&(!feed||note.length<20||!approved))throw Error();if(active)parseFeed(await fetchFeed(feed,source.hosts.split(',')),source.hosts.split(','));await db.prepare('UPDATE automation_sources SET feed=?,permission_note=?,approved=?,active=?,last_error=? WHERE id=?').run(feed,note,approved,active,'',source.id);}catch{await db.prepare('UPDATE automation_sources SET active=0,approved=0,feed=?,permission_note=?,last_error=? WHERE id=?').run(feed,note,'Não ativada: confirme feed HTTPS válido e registre as condições de reutilização.',source.id);}res.redirect('/admin/automacao');
   });
-  app.post('/admin/automacao/executar',requireUser,editor,checkCsrf,async(req,res)=>{const result=await runAutomation(db,{storeImage});req.session.flash=result.message;res.redirect('/admin/automacao');});
+  app.post('/admin/automacao/executar',requireUser,editor,checkCsrf,async(req,res)=>{const result=await runAutomation(db,{storeImage});if(result.processed)app.locals.kickInstagram?.();req.session.flash=result.message;res.redirect('/admin/automacao');});
   app.post('/admin/automacao/itens/:id/criar-materia',requireUser,editor,checkCsrf,async(req,res)=>{
     const result=await transaction(db,async()=>{
       if(db.dialect==='postgres')await db.prepare('SELECT pg_advisory_xact_lock(6363)').get();
@@ -188,6 +188,6 @@ export function mountAutomation(app,{db,requireUser,editor,checkCsrf,storeImage}
   });
   app.post('/admin/automacao/itens/:id/descartar',requireUser,editor,checkCsrf,async(req,res)=>{await db.prepare("UPDATE automation_items SET state='discarded',note='Descartado pela redação.' WHERE id=? AND state<>'published'").run(req.params.id);res.redirect('/admin/automacao');});
   app.post('/internal/automation/run',async(req,res)=>{
-    const expected=Buffer.from(process.env.AUTOMATION_SECRET||''),supplied=Buffer.from(String(req.get('authorization')||'').replace(/^Bearer /,''));const staticAuth=expected.length>=32&&expected.length===supplied.length&&timingSafeEqual(expected,supplied);if(!staticAuth&&!await authorizeWorkflow(db,supplied.toString()))return res.sendStatus(401);res.set('Cache-Control','no-store').json(await runAutomation(db,{storeImage,collect:req.query.collect!=='0'}));
+    const expected=Buffer.from(process.env.AUTOMATION_SECRET||''),supplied=Buffer.from(String(req.get('authorization')||'').replace(/^Bearer /,''));const staticAuth=expected.length>=32&&expected.length===supplied.length&&timingSafeEqual(expected,supplied);if(!staticAuth&&!await authorizeWorkflow(db,supplied.toString()))return res.sendStatus(401);const result=await runAutomation(db,{storeImage,collect:req.query.collect!=='0'});if(result.processed)app.locals.kickInstagram?.();res.set('Cache-Control','no-store').json(result);
   });
 }

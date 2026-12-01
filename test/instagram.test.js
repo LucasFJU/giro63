@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import {mkdtempSync,rmSync,readFileSync} from 'node:fs';import path from 'node:path';import os from 'node:os';import sharp from 'sharp';import request from 'supertest';
-import {openDatabase,hashPassword} from '../src/db.js';import {initializeEditorial} from '../src/editorial-schema.js';import {captionFor,sourceVersion,photoVersion,eligibility,socialHeadline} from '../src/instagram-content.js';import {renderInstagramArt} from '../src/instagram-art.js';import {syncInstagramArticle,runInstagram,prepareInstagramArt} from '../src/instagram-jobs.js';import {sealToken,unsealToken,MetaFailure} from '../src/instagram-meta.js';import {createApp} from '../src/server.js';import {validWorkflow} from '../src/workflow-auth.js';
+import {openDatabase,hashPassword} from '../src/db.js';import {initializeEditorial} from '../src/editorial-schema.js';import {captionFor,sourceVersion,photoVersion,eligibility,missedInstagramDay,socialHeadline} from '../src/instagram-content.js';import {renderInstagramArt} from '../src/instagram-art.js';import {syncInstagramArticle,runInstagram,prepareInstagramArt} from '../src/instagram-jobs.js';import {sealToken,unsealToken,MetaFailure} from '../src/instagram-meta.js';import {createApp} from '../src/server.js';import {validWorkflow} from '../src/workflow-auth.js';
 const temp=()=>mkdtempSync(path.join(os.tmpdir(),'giro-instagram-')),secret='s'.repeat(64),stamp=()=>new Date().toISOString();
 async function fixture(){const dir=temp(),db=openDatabase(dir);await initializeEditorial(db);db.prepare("UPDATE settings SET value='https://giro63.vercel.app' WHERE key='public_url'").run();const id=Number(db.prepare("INSERT INTO articles(slug,title,summary,body,category,cover,credit,cover_alt,photo_photographer,photo_source,photo_source_url,photo_license,sources,status,created_at,updated_at,published_at) VALUES('social','Suspeito é detido em Palmas','Segundo a polícia, um suspeito foi detido em Palmas.','<p>Segundo a polícia, um suspeito foi detido em Palmas.</p>','seguranca','/images/palmas.jpg','Autora / Agência','Imagem de arquivo','Autora','Agência','https://example.org/foto','Autorização para teste','Agência — https://example.org/noticia','published',?,?,?)").run(stamp(),stamp(),stamp()).lastInsertRowid);return {dir,db,id,close(){db.close();rmSync(dir,{recursive:true,force:true});}};}
 const assets={save:async name=>name,signedUrl:async name=>'https://media.example/'+name,read:async()=>Buffer.from('jpeg')};
@@ -45,6 +45,13 @@ test('cards usam os blocos de subtítulo conforme o tamanho do texto, sem marca 
    assert.ok(photoCorner.every(channel=>channel<100),'canto da foto sem marca branca');
   }
  }
+});
+test('envio automático respeita a meia-noite de São Paulo',()=>{
+ const article={published_at:'2026-12-02T02:59:00.000Z'};
+ const automatic={auto_candidate:1,test_requested:0};
+ assert.equal(missedInstagramDay(article,automatic,Date.parse('2026-12-02T02:59:59.000Z')),false);
+ assert.equal(missedInstagramDay(article,automatic,Date.parse('2026-12-02T03:00:00.000Z')),true);
+ assert.equal(missedInstagramDay(article,{...automatic,test_requested:1},Date.parse('2026-12-02T03:00:00.000Z')),false);
 });
 test('fila é idempotente, não envia artigos antigos e invalida alterações e direitos da foto',async()=>{
  const f=await fixture();try{const [p1,p2]=await Promise.all([syncInstagramArticle(f.db,f.id),syncInstagramArticle(f.db,f.id)]);assert.equal(p1.id,p2.id);assert.equal(f.db.prepare('SELECT count(*) n FROM instagram_posts').get().n,1);assert.equal(p1.auto_candidate,0);

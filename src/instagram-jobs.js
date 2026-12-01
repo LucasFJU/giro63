@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {transaction} from './postgres.js';
-import {sourceVersion,photoVersion,captionFor,cardSummaryDetails,publicCaption,socialHeadline,articleLink,digest,eligibility,socialImageReady} from './instagram-content.js';
+import {sourceVersion,photoVersion,captionFor,cardSummaryDetails,publicCaption,socialHeadline,articleLink,digest,eligibility,missedInstagramDay,socialImageReady} from './instagram-content.js';
 import {renderInstagramArt} from './instagram-art.js';
 import {unsealToken} from './instagram-meta.js';
 export async function socialEvent(db,postId,message){await db.prepare('INSERT INTO instagram_events(id,post_id,created_at,message) VALUES(?,?,?,?)').run(randomUUID(),postId,new Date().toISOString(),message.slice(0,1000));}
@@ -57,9 +57,13 @@ export async function runInstagram(db,{storage,readImage,meta,secret,allowPublis
    if(a.archived_at||a.deleted_at||a.status==='draft'){await syncInstagramArticle(db,a.id);continue;}
    if(post.source_version!==sourceVersion(a)){await syncInstagramArticle(db,a.id);continue;}
    if(Date.now()>deadline-15000)break;
+   if(missedInstagramDay(a,post,now)){
+    await db.prepare("UPDATE instagram_deliveries SET state='cancelled',error=? WHERE post_id=? AND state NOT IN ('published','cancelled','publishing','uncertain')").run(eligibility(a,post,settings.instagram_mode,connection,now),post.id);
+    continue;
+   }
    const staleArt=post.feed_path.startsWith(post.id+'/')&&!post.feed_path.includes(instagramArtAssetVersion(post));
    const freshArtNeeded=staleArt&&!eligibility(a,post,settings.instagram_mode,connection,now)&&!await db.prepare("SELECT 1 FROM instagram_deliveries WHERE post_id=? AND (container_id<>'' OR state IN ('creating','ready','publishing','published','uncertain')) LIMIT 1").get(post.id);
-   if(!post.feed_path||freshArtNeeded){try{await prepareInstagramArt(db,post,storage,readImage);prepared++;post=await db.prepare('SELECT * FROM instagram_posts WHERE id=?').get(post.id);}catch(error){await db.prepare('UPDATE instagram_posts SET error=?,updated_at=? WHERE id=?').run(error.message.slice(0,500),new Date().toISOString(),post.id);}break;}
+   if(!post.feed_path||freshArtNeeded){try{await prepareInstagramArt(db,post,storage,readImage);prepared++;post=await db.prepare('SELECT * FROM instagram_posts WHERE id=?').get(post.id);}catch(error){await db.prepare('UPDATE instagram_posts SET error=?,updated_at=? WHERE id=?').run(error.message.slice(0,500),new Date().toISOString(),post.id);continue;}}
    const blocked=eligibility(a,post,settings.instagram_mode,connection,now);
    if(blocked){await db.prepare("UPDATE instagram_deliveries SET state='waiting',error=? WHERE post_id=? AND state NOT IN ('published','cancelled','publishing','uncertain')").run(blocked,post.id);await db.prepare('UPDATE instagram_posts SET updated_at=? WHERE id=?').run(new Date().toISOString(),post.id);continue;}
    const deliveries=await db.prepare("SELECT * FROM instagram_deliveries WHERE post_id=? AND (?=0 OR target='feed') AND state NOT IN ('published','cancelled') ORDER BY target").all(post.id,Number(feedOnly));
@@ -75,7 +79,7 @@ export async function runInstagram(db,{storage,readImage,meta,secret,allowPublis
     let publishing=false;
     try{
      let id=d.container_id;
-     if(!id){const file=d.target==='story'?post.story_path:d.ratio==='4:5'?post.fallback_path:post.feed_path;const url=await storage.signedUrl(file);const current=await socialArticle(db,a.id),latest=await db.prepare('SELECT * FROM instagram_posts WHERE id=?').get(post.id);if(eligibility(current,latest,(await socialSettings(db)).instagram_mode,connection,now)||JSON.stringify([latest.art_template,latest.caption,latest.headline,latest.standfirst,latest.photo_x,latest.photo_y])!==JSON.stringify([post.art_template,post.caption,post.headline,post.standfirst,post.photo_x,post.photo_y]))continue;
+     if(!id){const file=d.target==='story'?post.story_path:d.ratio==='4:5'?post.fallback_path:post.feed_path;const url=await storage.signedUrl(file);const current=await socialArticle(db,a.id),latest=await db.prepare('SELECT * FROM instagram_posts WHERE id=?').get(post.id);if(eligibility(current,latest,(await socialSettings(db)).instagram_mode,connection,Date.now())||JSON.stringify([latest.art_template,latest.caption,latest.headline,latest.standfirst,latest.photo_x,latest.photo_y])!==JSON.stringify([post.art_template,post.caption,post.headline,post.standfirst,post.photo_x,post.photo_y]))continue;
       await db.prepare("UPDATE instagram_deliveries SET state='creating',attempts=attempts+1,updated_at=? WHERE post_id=? AND target=?").run(new Date(now).toISOString(),post.id,d.target);
       const created=await meta.create({accountId:connection.account_id,token,url,caption:publicCaption(post.caption),target:d.target,alt:a.cover_alt});if(!/^\d+$/.test(String(created.id)))throw Error('Resposta inválida da Meta.');id=String(created.id);
       await db.prepare("UPDATE instagram_deliveries SET container_id=?,state='ready' WHERE post_id=? AND target=?").run(id,post.id,d.target);
@@ -83,7 +87,7 @@ export async function runInstagram(db,{storage,readImage,meta,secret,allowPublis
      if(Date.now()>deadline-15000)break;
      const status=await meta.status(id,token);if(status.status_code==='PUBLISHED'){await db.prepare("UPDATE instagram_deliveries SET state='published',error='' WHERE post_id=? AND target=?").run(post.id,d.target);continue;}
      if(status.status_code!=='FINISHED'){if(['ERROR','EXPIRED'].includes(status.status_code)){await db.prepare("UPDATE instagram_deliveries SET state='error',attempts=attempts+1,error='A Meta não processou a arte. Tente novamente no painel.',next_attempt_at=? WHERE post_id=? AND target=?").run(now+3600000,post.id,d.target);}continue;}
-     const current=await socialArticle(db,a.id),latest=await db.prepare('SELECT * FROM instagram_posts WHERE id=?').get(post.id);if(eligibility(current,latest,(await socialSettings(db)).instagram_mode,connection,now)||JSON.stringify([latest.art_template,latest.caption,latest.headline,latest.standfirst,latest.photo_x,latest.photo_y])!==JSON.stringify([post.art_template,post.caption,post.headline,post.standfirst,post.photo_x,post.photo_y]))continue;
+     const current=await socialArticle(db,a.id),latest=await db.prepare('SELECT * FROM instagram_posts WHERE id=?').get(post.id);if(eligibility(current,latest,(await socialSettings(db)).instagram_mode,connection,Date.now())||JSON.stringify([latest.art_template,latest.caption,latest.headline,latest.standfirst,latest.photo_x,latest.photo_y])!==JSON.stringify([post.art_template,post.caption,post.headline,post.standfirst,post.photo_x,post.photo_y]))continue;
      if(Date.now()>deadline-15000)break;
      await db.prepare("UPDATE instagram_deliveries SET attempts=attempts+1,state='publishing',updated_at=? WHERE post_id=? AND target=?").run(new Date(now).toISOString(),post.id,d.target);publishing=true;
      const result=await meta.publish(connection.account_id,id,token);if(!/^\d+$/.test(String(result.id)))throw Error('Resposta de publicação não confirmada.');

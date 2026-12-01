@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
 import sanitizeHtml from 'sanitize-html';
+import {dayInSaoPaulo} from './reader-experience.js';
 const clean=v=>sanitizeHtml(String(v||''),{allowedTags:[],allowedAttributes:{}}).replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/\s+/g,' ').trim();
 export const digest=v=>createHash('sha256').update(v).digest('hex');
 export const photoVersion=a=>digest(JSON.stringify([a.cover,a.credit,a.cover_alt,a.photo_photographer,a.photo_source,a.photo_source_url,a.photo_license]));
@@ -45,11 +46,17 @@ export function captionFor(a,url,tags=[]){
  if(caption.length>2200)throw Error('A legenda ultrapassa 2.200 caracteres. Ajuste o resumo ou os créditos antes de preparar.');return caption;
 }
 export function socialImageReady(a){return !!a.cover&&!/\/(og-giro63\.png|cerrado\.jpg)(?:$|\?)/.test(a.cover)&&['credit','cover_alt','photo_source_url'].every(k=>String(a[k]||'').trim());}
+export function missedInstagramDay(article,post,now){
+ if(!post.auto_candidate||post.test_requested)return false;
+ const published=Date.parse(article.published_at);
+ return !Number.isFinite(published)||published>now||dayInSaoPaulo(published)!==dayInSaoPaulo(now);
+}
 export function eligibility(a,post,mode,connection,now=Date.now()){
  if(mode==='paused')return 'Fila do Instagram pausada.';
  if(a.archived_at||a.deleted_at)return 'Matéria arquivada ou na lixeira.';
  if(a.demo)return 'Conteúdo demonstrativo não é enviado ao Instagram.';
  if(a.status!=='published')return 'Aguardando publicação da matéria no site.';
+ if(missedInstagramDay(a,post,now))return 'Prazo do envio automático encerrado. A publicação no site é de outro dia ou ainda não chegou ao horário.';
  if(a.blockers){try{if(JSON.parse(a.blockers).some(c=>c!=='IMAGE_PENDING'))return 'Conclua os bloqueios editoriais da matéria antes de enviar.';}catch{return 'Confira a classificação editorial da matéria.';}}
  if(Number(a.review_pending))return 'Aguardando conclusão da conferência editorial.';
  if(!socialImageReady(a))return 'Informe uma foto, o crédito, o texto alternativo e o endereço original.';
