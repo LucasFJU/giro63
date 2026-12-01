@@ -100,7 +100,7 @@ export async function runInstagram(db,{storage,readImage,meta,secret,allowPublis
      else{const uncertain=publishing&&(error.uncertain||!error.status);await db.prepare('UPDATE instagram_deliveries SET state=?,error=?,next_attempt_at=?,updated_at=? WHERE post_id=? AND target=?').run(uncertain?'uncertain':'error',uncertain?'Resposta incerta. A publicação será conferida antes de reenviar.':error.code===190?'Conexão expirada. Reconecte o Instagram.':'Falha ao processar na Meta. Confira a conexão e os limites da conta.',now+Math.min(3600000,60000*2**d.attempts),new Date(now).toISOString(),post.id,d.target);}
     }
    }
-   break;
+   if(!replayDays)break;
   }
   return {message:'Fila do Instagram conferida.',prepared,sent};
  }finally{await db.prepare('DELETE FROM automation_lock WHERE id=? AND owner=?').run('instagram-runner',owner);}
