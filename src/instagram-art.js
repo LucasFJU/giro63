@@ -35,8 +35,8 @@ function twoLineSummary(text,preferredSize,maxWidth){
 }
 const cardLayouts={
  feed:{height:1440,photo:730,tagX:68,tagY:702,textX:68,titleY:804,titleWidth:984,titleSize:61,leading:73,summaryY:1121,summarySize:26,footerLine:1254,markX:64,markY:1320,footerY:1343,siteX:1016},
- fallback:{height:1350,photo:640,tagX:64,tagY:615,textX:68,titleY:732,titleWidth:936,titleSize:64,leading:73,summaryY:1012,summarySize:30,footerLine:1157,markX:64,markY:1230,footerY:1253,siteX:1016},
- story:{height:1920,photo:930,tagX:56,tagY:907,textX:64,titleY:1049,titleWidth:970,titleSize:62,leading:69,summaryY:1285,summarySize:34,footerLine:1615,markX:82,markY:1729,footerY:1755,siteX:998}
+ fallback:{height:1350,photo:640,tagX:68,tagY:612,textX:68,titleY:714,titleWidth:984,titleSize:61,leading:73,summaryY:1031,summarySize:26,footerLine:1164,markX:64,markY:1230,footerY:1253,siteX:1016},
+ story:{height:1920,photo:930,tagX:68,tagY:902,textX:68,titleY:1004,titleWidth:984,titleSize:61,leading:73,summaryY:1321,summarySize:26,footerLine:1615,markX:64,markY:1729,footerY:1755,siteX:1016}
 };
 
 async function renderGiroCard({image,headline,standfirst,category,x,y,format}){
@@ -44,25 +44,25 @@ async function renderGiroCard({image,headline,standfirst,category,x,y,format}){
  if(!layout)throw Error('Formato inválido.');
  const {height,photo,tagX,tagY,textX,titleY,titleWidth,titleSize,leading,summaryY,summarySize,footerLine,markX,markY,footerY,siteX}=layout;
  const ink='#fbfcfe',muted='#d8e4ec',site='portalgiro63.com.br';
- const summary=twoLineSummary(standfirst,summarySize,format==='feed'?936:952);
+ const summary=twoLineSummary(standfirst,summarySize,936);
  let titleLines,size=titleSize,lineHeight;
  for(;size>=44;size-=2){
   titleLines=lines(headline,merriweather,size,titleWidth);
   lineHeight=Math.round(leading*size/titleSize);
-  if(titleLines.length*lineHeight<=summaryY-titleY-(format==='feed'?28:48))break;
+  if(titleLines.length*lineHeight<=summaryY-titleY-28)break;
  }
  if(size<44)throw Error('Título e resumo não cabem na arte. Ajuste os textos sociais.');
- const summaryTop=format==='feed'?summaryY:titleY+titleLines.length*lineHeight+48;
- const labelSize=format==='feed'?26:32,tagHeight=format==='feed'?61:76;
+ const summaryTop=summaryY;
+ const labelSize=26,tagHeight=61;
  const label=String(category).toLocaleUpperCase('pt-BR'),labelWidth=width(label,interBold,labelSize);
- const tagWidth=Math.max(format==='feed'?277:240,labelWidth+(format==='feed'?36:100));
+ const tagWidth=Math.max(277,labelWidth+36);
  if(tagWidth>952)throw Error('Editoria longa para o selo.');
  const original=await sharp(image,{limitInputPixels:25e6}).rotate().toBuffer({resolveWithObject:true});
  const crop=cropGeometry(original.info.width,original.info.height,1080,photo);
  const picture=await sharp(original.data).resize(crop.width,crop.height,{fit:'fill'}).extract({
   left:Math.round(crop.overflowX*x/100),top:Math.round(crop.overflowY*y/100),width:1080,height:photo
  }).toBuffer();
- const brand=await sharp(cardMark).resize({width:format==='feed'?172:undefined}).png().toBuffer();
+ const brand=await sharp(cardMark).resize({width:172}).png().toBuffer();
  const rect=(left,top,w,h,color)=>`<rect x="${left}" y="${top}" width="${w}" height="${h}" fill="${color}"/>`;
  // The Figma gradient is relative to the entire card, including the area behind the photo.
  const art=`<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="${height}"><defs>
@@ -72,7 +72,7 @@ async function renderGiroCard({image,headline,standfirst,category,x,y,format}){
   <g clip-path="url(#panel-area)">${rect(0,0,1080,height,'url(#panel)')}</g>
   ${rect(0,photo,1080,5,'#22415a')}${rect(0,photo,180,5,'#ed521a')}
   <rect x="${tagX}" y="${tagY}" width="${tagWidth}" height="${tagHeight}" rx="${tagHeight/2}" fill="#ff6600"/>
-  ${paths(label,interBold,labelSize,tagX+(tagWidth-labelWidth)/2,tagY+(format==='feed'?40:50),'#fbfcfe')}
+  ${paths(label,interBold,labelSize,tagX+(tagWidth-labelWidth)/2,tagY+40,'#fbfcfe')}
   ${titleLines.map((line,i)=>paths(line,merriweather,size,textX,titleY+size*.91+i*lineHeight,ink)).join('')}
   ${summary.parts.map((line,i)=>paths(line,inter,summary.size,textX,summaryTop+summary.size*.89+i*40,muted)).join('')}
   ${rect(64,footerLine,952,1,'#365065')}${rect(markX+193,markY+6,1,24,'#365065')}
