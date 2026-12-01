@@ -45,7 +45,7 @@ export async function prepareInstagramArt(db,post,storage,readImage){
  await db.prepare("UPDATE instagram_posts SET feed_path=?,fallback_path=?,story_path=?,prepared_at=?,generated_template='navy',error='' WHERE id=? AND source_version=?").run(files.feed,files.fallback,files.story,new Date().toISOString(),post.id,post.source_version);return files;
 }
 export async function runInstagram(db,{storage,readImage,meta,secret,allowPublish=process.env.VERCEL_ENV==='production',now=Date.now(),replayDays=null}={}){
- const deadline=Date.now()+45000,owner=randomUUID(),lease=await db.prepare('INSERT INTO automation_lock(id,owner,expires_at) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET owner=excluded.owner,expires_at=excluded.expires_at WHERE automation_lock.expires_at<?').run('instagram-runner',owner,now+180000,now);if(!lease.changes)return {message:'Uma execução do Instagram está em andamento.'};
+ const deadline=Date.now()+(replayDays?32000:45000),owner=randomUUID(),lease=await db.prepare('INSERT INTO automation_lock(id,owner,expires_at) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET owner=excluded.owner,expires_at=excluded.expires_at WHERE automation_lock.expires_at<?').run('instagram-runner',owner,now+180000,now);if(!lease.changes)return {message:'Uma execução do Instagram está em andamento.'};
  try{
   const settings=await socialSettings(db);if(settings.instagram_mode==='paused')return {message:'Instagram pausado.'};
   const feedOnly=!!replayDays||settings.instagram_destination==='feed';
@@ -97,7 +97,7 @@ export async function runInstagram(db,{storage,readImage,meta,secret,allowPublis
      await db.prepare("UPDATE instagram_deliveries SET state='published',media_id=?,error='',updated_at=? WHERE post_id=? AND target=?").run(String(result.id),new Date(now).toISOString(),post.id,d.target);await socialEvent(db,post.id,d.target+': publicado. ID '+result.id);sent++;
     }catch(error){
      if(error.aspect&&d.target==='feed'&&d.ratio==='3:4'&&!publishing){await db.prepare("UPDATE instagram_deliveries SET ratio='4:5',container_id='',state='prepared',error='Adaptação 4:5 preparada para a API.',next_attempt_at=0 WHERE post_id=? AND target=?").run(post.id,d.target);await socialEvent(db,post.id,'A Meta recusou 3:4; próxima tentativa usará arte própria 4:5.');}
-     else{const uncertain=publishing&&(error.uncertain||!error.status);await db.prepare('UPDATE instagram_deliveries SET state=?,error=?,next_attempt_at=?,updated_at=? WHERE post_id=? AND target=?').run(uncertain?'uncertain':'error',uncertain?'Resposta incerta. A publicação será conferida antes de reenviar.':error.code===190?'Conexão expirada. Reconecte o Instagram.':'Falha ao processar na Meta. Confira a conexão e os limites da conta.',now+Math.min(3600000,60000*2**d.attempts),new Date(now).toISOString(),post.id,d.target);}
+     else{const uncertain=publishing&&(error.uncertain||!error.status);await db.prepare('UPDATE instagram_deliveries SET state=?,error=?,next_attempt_at=?,updated_at=? WHERE post_id=? AND target=?').run(uncertain?'uncertain':'error',uncertain?'Resposta incerta. A publicação será conferida antes de reenviar.':error.code===190?'Conexão expirada. Reconecte o Instagram.':'Falha ao processar na Meta.'+(error.code?' Código '+Number(error.code)+'.':'')+(error.status?' HTTP '+Number(error.status)+'.':''),now+Math.min(3600000,60000*2**d.attempts),new Date(now).toISOString(),post.id,d.target);}
     }
    }
    if(!replayDays)break;
