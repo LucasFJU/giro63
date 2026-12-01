@@ -33,6 +33,21 @@ function twoLineSummary(text,preferredSize,maxWidth){
  }
  throw Error('Resumo longo para a arte. Encurte o subtítulo para caber em duas linhas.');
 }
+function threeLineSummary(text,size,maxWidth){
+ const words=String(text||'').trim().split(/\s+/);
+ if(words.length<3)return twoLineSummary(text,size,maxWidth);
+ let best=null,bestWidth=Infinity;
+ for(let first=1;first<words.length-1;first++){
+  for(let second=first+1;second<words.length;second++){
+   const parts=[words.slice(0,first).join(' '),words.slice(first,second).join(' '),words.slice(second).join(' ')];
+   const widths=parts.map(part=>width(part,inter,size));
+   const largest=Math.max(...widths);
+   if(largest<=maxWidth&&largest<bestWidth){best=parts;bestWidth=largest;}
+  }
+ }
+ if(!best)throw Error('Resumo longo para a arte. Encurte o subtítulo para caber em três linhas.');
+ return {parts:best,size};
+}
 const cardLayouts={
  feed:{height:1440,photo:730,tagX:68,tagY:702,textX:68,titleY:804,titleWidth:984,titleSize:61,leading:73,summaryY:1121,summarySize:26,footerLine:1254,markX:64,markY:1320,footerY:1343,siteX:1016},
  fallback:{height:1350,photo:640,tagX:68,tagY:612,textX:68,titleY:714,titleWidth:984,titleSize:61,leading:73,summaryY:1031,summarySize:26,footerLine:1164,markX:64,markY:1230,footerY:1253,siteX:1016},
@@ -44,7 +59,6 @@ async function renderGiroCard({image,headline,standfirst,category,x,y,format}){
  if(!layout)throw Error('Formato inválido.');
  const {height,photo,tagX,tagY,textX,titleY,titleWidth,titleSize,leading,summaryY,summarySize,footerLine,markX,markY,footerY,siteX}=layout;
  const ink='#fbfcfe',muted='#d8e4ec',site='portalgiro63.com.br';
- const summary=twoLineSummary(standfirst,summarySize,936);
  let titleLines,size=titleSize,lineHeight;
  for(;size>=44;size-=2){
   titleLines=lines(headline,merriweather,size,titleWidth);
@@ -52,7 +66,8 @@ async function renderGiroCard({image,headline,standfirst,category,x,y,format}){
   if(titleLines.length*lineHeight<=summaryY-titleY-28)break;
  }
  if(size<44)throw Error('Título e resumo não cabem na arte. Ajuste os textos sociais.');
- const summaryTop=summaryY;
+ const summary=titleLines.length===3?threeLineSummary(standfirst,summarySize,936):twoLineSummary(standfirst,summarySize,936);
+ const summaryTop=titleLines.length===3?titleY+titleLines.length*lineHeight+28:summaryY;
  const labelSize=26,tagHeight=61;
  const label=String(category).toLocaleUpperCase('pt-BR'),labelWidth=width(label,interBold,labelSize);
  const tagWidth=Math.max(277,labelWidth+36);
