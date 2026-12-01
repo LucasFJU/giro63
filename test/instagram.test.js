@@ -17,16 +17,17 @@ test('artes são JPEG em 3:4, 4:5 e 9:16 com fontes locais; textos grandes são 
  for(const [format,height] of [['feed',1440],['fallback',1350],['story',1920]]){const result=await sharp(await renderInstagramArt({...input,format})).metadata();assert.equal(result.format,'jpeg');assert.equal(result.width,1080);assert.equal(result.height,height);assert.equal(result.hasAlpha,false);}
  await assert.rejects(renderInstagramArt({...input,headline:'Título de teste muito longo '.repeat(20)}),/Título longo|não cabem/);
 });
-test('cards com títulos de três e quatro linhas usam os respectivos blocos de subtítulo, sem marca na foto',async()=>{
+test('cards usam os blocos de subtítulo conforme o tamanho do texto, sem marca na foto',async()=>{
  const image=await sharp({create:{width:1080,height:930,channels:3,background:'#263f56'}}).png().toBuffer();
  const examples=[
   ['Atendimento nas UPAs de Palmas continua parcial devido a salários atrasados de médicos',3],
-  ['Relatório aponta que 9,1 milhões de alunos negros frequentam escolas sem saneamento básico pleno em várias cidades brasileiras',2]
+  ['Relatório aponta que 9,1 milhões de alunos negros frequentam escolas sem saneamento básico pleno em várias cidades brasileiras',2],
+  ['Concursos públicos no Tocantins oferecem vagas com remuneração de até R$ 21,9 mil',1,'Seleções no Tocantins oferecem salários de até R$ 21,9 mil.']
  ];
  const standfirst='Profissionais de saúde cobram três meses de vencimentos atrasados e mantêm atendimento restrito apenas a urgências e emergências na capital.';
  for(const [format,offset] of [['feed',0],['fallback',-90],['story',200]]){
-  for(const [headline,expected] of examples){
-   const art=await renderInstagramArt({image,headline,standfirst,category:'Saúde',format});
+  for(const [headline,expected,summary=standfirst] of examples){
+   const art=await renderInstagramArt({image,headline,standfirst:summary,category:'Saúde',format});
    const {data,info}=await sharp(art).extract({left:68,top:1069+offset,width:936,height:135}).raw().toBuffer({resolveWithObject:true});
    let count=0,last=-20;
    for(let y=0;y<info.height;y++){
@@ -41,7 +42,6 @@ test('cards com títulos de três e quatro linhas usam os respectivos blocos de 
    assert.ok(photoCorner.every(channel=>channel<100),'canto da foto sem marca branca');
   }
  }
- await assert.rejects(renderInstagramArt({image,headline:examples[0][0],standfirst:'Duas palavras',category:'Saúde'}),/pelo menos três palavras/);
 });
 test('fila é idempotente, não envia artigos antigos e invalida alterações e direitos da foto',async()=>{
  const f=await fixture();try{const [p1,p2]=await Promise.all([syncInstagramArticle(f.db,f.id),syncInstagramArticle(f.db,f.id)]);assert.equal(p1.id,p2.id);assert.equal(f.db.prepare('SELECT count(*) n FROM instagram_posts').get().n,1);assert.equal(p1.auto_candidate,0);

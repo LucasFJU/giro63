@@ -3,6 +3,11 @@ import {create} from 'fontkit';
 import {readFileSync} from 'node:fs';
 import {cropGeometry} from '../public/crop-geometry.js';
 const root=new URL('../public/',import.meta.url);
+function cardWords(text){
+ return String(text??'').replace(/\s+/g,' ').trim()
+  .replace(/\bR\$ *\d[\d.,]*(?: (?:mil(?:hão|hões)?|bilh(?:ão|ões)|trilh(?:ão|ões))\b)?/gi,amount=>amount.replaceAll(' ','\u00a0'))
+  .split(' ').filter(Boolean);
+}
 function width(text,font,size,tracking=0){
  const run=font.layout(text);
  return run.advanceWidth*size/font.unitsPerEm+Math.max(0,run.glyphs.length-1)*tracking;
@@ -10,7 +15,7 @@ function width(text,font,size,tracking=0){
 function lines(text,font,size,maxWidth,tracking){
  const result=[];
  let line='';
- for(const word of String(text).replace(/\s+/g,' ').trim().split(' ')){
+ for(const word of cardWords(text)){
   if(width(word,font,size,tracking)>maxWidth)throw Error('Palavra muito longa para a arte. Ajuste o título social.');
   const next=line?line+' '+word:word;
   if(line&&width(next,font,size,tracking)>maxWidth){
@@ -32,26 +37,14 @@ const inter=create(readFileSync(new URL('fonts/inter-latin-400-normal.woff2',roo
 const interBold=create(readFileSync(new URL('fonts/inter-latin-700-normal.woff2',root)));
 const cardMark=readFileSync(new URL('images/giro63-card-story.svg',root));
 
-function twoLineSummary(text,preferredSize,maxWidth){
- const words=String(text||'').trim().split(/\s+/);
- if(words.length<2)throw Error('Escreva um subtítulo com pelo menos duas palavras para ocupar duas linhas.');
- for(let size=preferredSize;size>=26;size-=2){
-  let best;
-  for(let split=1;split<words.length;split++){
-   const first=words.slice(0,split).join(' '),second=words.slice(split).join(' ');
-   const firstWidth=width(first,inter,size);
-   if(firstWidth>maxWidth)break;
-   const secondWidth=width(second,inter,size);
-   if(secondWidth>maxWidth)continue;
-   best=[first,second];
-  }
-  if(best)return {parts:best,size};
+function twoLineSummary(words,size,maxWidth){
+ for(let split=words.length-1;split>=1;split--){
+  const first=words.slice(0,split).join(' '),second=words.slice(split).join(' ');
+  if(width(first,inter,size)<=maxWidth&&width(second,inter,size)<=maxWidth)return [first,second];
  }
- throw Error('Resumo longo para a arte. Encurte o subtítulo para caber em duas linhas.');
+ return null;
 }
-function threeLineSummary(text,size,maxWidth){
- const words=String(text||'').trim().split(/\s+/);
- if(words.length<3)throw Error('Escreva um subtítulo com pelo menos três palavras para ocupar três linhas.');
+function threeLineSummary(words,size,maxWidth){
  let fallback;
  for(let first=words.length-2;first>=1;first--){
   const firstLine=words.slice(0,first).join(' ');
@@ -60,18 +53,30 @@ function threeLineSummary(text,size,maxWidth){
    const secondLine=words.slice(first,second).join(' ');
    const lastLine=words.slice(second).join(' ');
    if(width(secondLine,inter,size)>maxWidth||width(lastLine,inter,size)>maxWidth)continue;
-   const result={parts:[firstLine,secondLine,lastLine],size};
+   const result=[firstLine,secondLine,lastLine];
    if(second<words.length-1)return result;
    fallback??=result;
   }
  }
- if(fallback)return fallback;
- throw Error('Resumo longo para a arte. Encurte o subtítulo para caber em três linhas.');
+ return fallback;
+}
+function summaryLines(text,size,maxWidth,limit,formatLabel){
+ const words=cardWords(text),full=words.join(' ');
+ if(!full)throw Error('Escreva um subtítulo para a arte.');
+ const fullWidth=width(full,inter,size);
+ if(fullWidth<=maxWidth)return [full];
+ const two=twoLineSummary(words,size,maxWidth);
+ if(limit===3&&(!two||fullWidth>=maxWidth*1.5)){
+  const three=threeLineSummary(words,size,maxWidth);
+  if(three)return three;
+ }
+ if(two)return two;
+ throw Error('Resumo longo para '+formatLabel+'. Encurte o subtítulo para caber em '+(limit===3?'três':'duas')+' linhas.');
 }
 const cardLayouts={
- feed:{height:1440,photo:730,tagY:702,titleY:822,summaryY:1121,footerLine:1254,markY:1320,footerY:1343},
- fallback:{height:1350,photo:640,tagY:612,titleY:732,summaryY:1031,footerLine:1164,markY:1230,footerY:1253},
- story:{height:1920,photo:930,tagY:902,titleY:1022,summaryY:1321,footerLine:1615,markY:1729,footerY:1755}
+ feed:{label:'Feed 3:4',height:1440,photo:730,tagY:702,titleY:822,summaryY:1121,footerLine:1254,markY:1320,footerY:1343},
+ fallback:{label:'Feed 4:5',height:1350,photo:640,tagY:612,titleY:732,summaryY:1031,footerLine:1164,markY:1230,footerY:1253},
+ story:{label:'Story 9:16',height:1920,photo:930,tagY:902,titleY:1022,summaryY:1321,footerLine:1615,markY:1729,footerY:1755}
 };
 
 async function renderGiroCard({image,headline,standfirst,category,x,y,format}){
@@ -87,7 +92,7 @@ async function renderGiroCard({image,headline,standfirst,category,x,y,format}){
   if(titleLines.length*lineHeight<=summaryY-titleY-28)break;
  }
  if(size<44)throw Error('Título e resumo não cabem na arte. Ajuste os textos sociais.');
- const summary=titleLines.length===3?threeLineSummary(standfirst,summarySize,936):twoLineSummary(standfirst,summarySize,936);
+ const summary=summaryLines(standfirst,summarySize,936,titleLines.length===3?3:2,layout.label);
  const summaryTop=titleLines.length===3?titleY+titleLines.length*lineHeight+28:summaryY;
  const labelSize=26,tagHeight=61;
  const label=String(category).toLocaleUpperCase('pt-BR'),labelWidth=width(label,interBold,labelSize);
@@ -111,7 +116,7 @@ async function renderGiroCard({image,headline,standfirst,category,x,y,format}){
   <rect x="${textX}" y="${tagY}" width="${tagWidth}" height="${tagHeight}" rx="${tagHeight/2}" fill="#ff6600"/>
   ${paths(label,interBold,labelSize,textX+(tagWidth-labelWidth)/2,tagY+40,'#fbfcfe')}
   ${titleLines.map((line,i)=>paths(line,merriweather,size,textX,titleY+size*.91+i*lineHeight,ink,titleTracking)).join('')}
-  ${summary.parts.map((line,i)=>paths(line,inter,summary.size,textX,summaryTop+summary.size*.89+i*40,muted)).join('')}
+  ${summary.map((line,i)=>paths(line,inter,summarySize,textX,summaryTop+summarySize*.89+i*40,muted)).join('')}
   ${rect(64,footerLine,952,1,'#365065')}${rect(markX+193,markY+6,1,24,'#365065')}
   ${paths('O Tocantins em movimento.',inter,24,markX+214,footerY,muted)}
   ${paths(site,inter,24,siteX-width(site,inter,24),footerY,muted)}
