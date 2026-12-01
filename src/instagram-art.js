@@ -91,6 +91,32 @@ function summaryLines(text,size,maxWidth,limit,formatLabel,details){
  if(result)return result;
  throw Error('Resumo longo para '+formatLabel+'. '+(limit===3?'Encurte o subtítulo para caber em três linhas, com a última até a metade da largura.':'Encurte o subtítulo para caber em duas linhas.'));
 }
+function fitSummaryBlock(parts,size,maxWidth){
+ if(parts.length!==3)return {parts,size};
+ const words=cardWords(parts.join(' '));
+ let best={parts,size},bestWidth=Math.min(...parts.slice(0,2).map(line=>width(line,inter,size)));
+ const widths=new Map();
+ const measure=(line,fontSize)=>{
+  if(!widths.has(line))widths.set(line,width(line,inter,1));
+  return widths.get(line)*fontSize;
+ };
+ for(let fontSize=size;fontSize<=33;fontSize++){
+  for(let second=2;second<words.length;second++){
+   const last=words.slice(second).join(' ');
+   if(measure(last,fontSize)>maxWidth/2)continue;
+   for(let first=1;first<second;first++){
+    const left=words.slice(0,first).join(' '),right=words.slice(first,second).join(' ');
+    const leftWidth=measure(left,fontSize),rightWidth=measure(right,fontSize);
+    if(Math.max(leftWidth,rightWidth)>maxWidth)continue;
+    const filledWidth=Math.min(leftWidth,rightWidth);
+    if(filledWidth<=bestWidth)continue;
+    best={parts:[left,right,last],size:fontSize};
+    bestWidth=filledWidth;
+   }
+  }
+ }
+ return best;
+}
 const cardLayouts={
  feed:{label:'Feed 3:4',height:1440,photo:730,tagY:702,titleY:822,summaryY:1121,footerLine:1254,markY:1320,footerY:1343},
  fallback:{label:'Feed 4:5',height:1350,photo:640,tagY:612,titleY:732,summaryY:1031,footerLine:1164,markY:1230,footerY:1253},
@@ -110,7 +136,7 @@ async function renderGiroCard({image,headline,standfirst,category,x,y,format,sum
   if(titleLines.length*lineHeight<=summaryY-titleY-28)break;
  }
  if(size<44)throw Error('Título e resumo não cabem na arte. Ajuste os textos sociais.');
- const summary=summaryLines(standfirst,summarySize,936,titleLines.length===3?3:2,layout.label,summaryDetails);
+ const summary=fitSummaryBlock(summaryLines(standfirst,summarySize,936,titleLines.length===3?3:2,layout.label,summaryDetails),summarySize,936);
  const summaryTop=titleLines.length===3?titleY+titleLines.length*lineHeight+28:summaryY;
  const labelSize=26,tagHeight=61;
  const label=String(category).toLocaleUpperCase('pt-BR'),labelWidth=width(label,interBold,labelSize);
@@ -134,7 +160,7 @@ async function renderGiroCard({image,headline,standfirst,category,x,y,format,sum
   <rect x="${textX}" y="${tagY}" width="${tagWidth}" height="${tagHeight}" rx="${tagHeight/2}" fill="#ff6600"/>
   ${paths(label,interBold,labelSize,textX+(tagWidth-labelWidth)/2,tagY+40,'#fbfcfe')}
   ${titleLines.map((line,i)=>paths(line,merriweather,size,textX,titleY+size*.91+i*lineHeight,ink,titleTracking)).join('')}
-  ${summary.map((line,i)=>paths(line,inter,summarySize,textX,summaryTop+summarySize*.89+i*40,muted)).join('')}
+  ${summary.parts.map((line,i)=>paths(line,inter,summary.size,textX,summaryTop+summary.size*.89+i*40,muted)).join('')}
   ${rect(64,footerLine,952,1,'#365065')}${rect(markX+193,markY+6,1,24,'#365065')}
   ${paths('O Tocantins em movimento.',inter,24,markX+214,footerY,muted)}
   ${paths(site,inter,24,siteX-width(site,inter,24),footerY,muted)}
