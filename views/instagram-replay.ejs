@@ -1,0 +1,11 @@
+<%- include('header') %>
+<main class="container admin-main" id="main">
+<h1>Reposição no Feed do @portalgiro63</h1>
+<p>Somente matérias de 30/11 e 01/12 que a redação colocou neste lote.</p>
+<form method="post" action="<%= replayReportPath %>" data-native-form>
+<input type="hidden" name="_csrf" value="<%= csrf %>">
+<button class="button">Processar próximo item do Feed deste lote</button>
+</form>
+<ul><% rows.forEach(row=>{ %><li><strong><%= row.title %></strong> · <%= socialLabels[row.state] %><% if(row.media_id){ %> · ID Meta <%= row.media_id %><% } %><% if(row.art_error||row.error){ %> · <%= row.art_error||row.error %><% } %></li><% }) %></ul>
+</main>
+<%- include('footer') %>

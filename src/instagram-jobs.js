@@ -1,3 +1,4 @@
+import {dayInSaoPaulo} from './reader-experience.js';
 import {randomUUID} from 'node:crypto';
 import {transaction} from './postgres.js';
 import {sourceVersion,photoVersion,captionFor,cardSummaryDetails,publicCaption,socialHeadline,articleLink,digest,eligibility,missedInstagramDay,socialImageReady} from './instagram-content.js';
@@ -43,17 +44,19 @@ export async function prepareInstagramArt(db,post,storage,readImage){
  const latest=await db.prepare('SELECT * FROM instagram_posts WHERE id=?').get(post.id);if(latest.updated_at!==post.updated_at||latest.source_version!==post.source_version)throw Error('A preparação mudou durante a geração. Gere novamente.');
  await db.prepare("UPDATE instagram_posts SET feed_path=?,fallback_path=?,story_path=?,prepared_at=?,generated_template='navy',error='' WHERE id=? AND source_version=?").run(files.feed,files.fallback,files.story,new Date().toISOString(),post.id,post.source_version);return files;
 }
-export async function runInstagram(db,{storage,readImage,meta,secret,allowPublish=process.env.VERCEL_ENV==='production',now=Date.now()}={}){
+export async function runInstagram(db,{storage,readImage,meta,secret,allowPublish=process.env.VERCEL_ENV==='production',now=Date.now(),replayDays=null}={}){
  const deadline=Date.now()+45000,owner=randomUUID(),lease=await db.prepare('INSERT INTO automation_lock(id,owner,expires_at) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET owner=excluded.owner,expires_at=excluded.expires_at WHERE automation_lock.expires_at<?').run('instagram-runner',owner,now+180000,now);if(!lease.changes)return {message:'Uma execução do Instagram está em andamento.'};
  try{
   const settings=await socialSettings(db);if(settings.instagram_mode==='paused')return {message:'Instagram pausado.'};
-  const feedOnly=settings.instagram_destination==='feed';
-  const posts=await db.prepare("SELECT p.* FROM instagram_posts p WHERE p.cancelled=0 AND EXISTS(SELECT 1 FROM instagram_deliveries d WHERE d.post_id=p.id AND ((?=0 AND p.test_requested<>2) OR d.target='feed') AND d.state NOT IN ('published','cancelled')) ORDER BY CASE WHEN p.auto_candidate=1 OR p.test_requested=1 THEN 0 ELSE 1 END,p.updated_at LIMIT 50").all(Number(feedOnly));let prepared=0,sent=0;
+  const feedOnly=!!replayDays||settings.instagram_destination==='feed';
+  const posts=await db.prepare("SELECT p.* FROM instagram_posts p WHERE p.cancelled=0 AND (?=0 OR p.test_requested=2) AND EXISTS(SELECT 1 FROM instagram_deliveries d WHERE d.post_id=p.id AND ((?=0 AND p.test_requested<>2) OR d.target='feed') AND d.state NOT IN ('published','cancelled')) ORDER BY CASE WHEN p.auto_candidate=1 OR p.test_requested=1 THEN 0 ELSE 1 END,p.updated_at LIMIT 50").all(Number(!!replayDays),Number(feedOnly));let prepared=0,sent=0;
   let connection=await db.prepare("SELECT * FROM instagram_connection WHERE id='main'").get();
+  if(replayDays&&connection?.username?.toLowerCase()!=='portalgiro63')return {message:'A conta conectada não é @portalgiro63.'};
   if(!meta.unified&&connection&&Number(connection.expires_at)>now&&Number(connection.expires_at)<now+7*86400000&&Date.parse(connection.updated_at)<now-86400000&&allowPublish){try{const refreshed=await meta.refresh(unsealToken(connection.token_cipher,secret));if(refreshed.access_token&&refreshed.expires_in){const {sealToken}=await import('./instagram-meta.js');await db.prepare("UPDATE instagram_connection SET token_cipher=?,expires_at=?,updated_at=? WHERE id='main'").run(sealToken(refreshed.access_token,secret),now+Number(refreshed.expires_in)*1000,new Date(now).toISOString());connection=await db.prepare("SELECT * FROM instagram_connection WHERE id='main'").get();}}catch{await socialEvent(db,null,'Não foi possível renovar a conexão. Reconecte se o prazo expirar.');}}
   if(connection){try{unsealToken(connection.token_cipher,secret);}catch{connection=null;await socialEvent(db,null,'A proteção das credenciais mudou. Reconecte a conta do Instagram.');}}
   for(let post of posts){
    const a=await socialArticle(db,post.article_id);if(!a)continue;
+   if(replayDays&&(!Number.isFinite(Date.parse(a.published_at))||!replayDays.includes(dayInSaoPaulo(Date.parse(a.published_at)))))continue;
    if(a.archived_at||a.deleted_at||a.status==='draft'){await syncInstagramArticle(db,a.id);continue;}
    if(post.source_version!==sourceVersion(a)){await syncInstagramArticle(db,a.id);continue;}
    if(Date.now()>deadline-15000)break;

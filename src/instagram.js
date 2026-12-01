@@ -155,6 +155,16 @@ export async function mountInstagram(app,{db,requireUser,editor,checkCsrf,dataDi
   app.locals.kickInstagram();
   res.type('text/plain').send(results.map(([title,status])=>status+' '+title).join('\n')||'Nenhuma matéria encontrada para as datas.');
  });
+ const replayReportDays=['2026-11-30','2026-12-01'];
+ const replayReportPath='/admin/instagram/reposicao-30-11-01-12';
+ app.get(replayReportPath,requireUser,editor,async(req,res)=>{
+  const rows=await db.prepare("SELECT a.title,a.published_at,d.state,d.error,d.media_id,p.error AS art_error FROM instagram_posts p JOIN articles a ON a.id=p.article_id JOIN instagram_deliveries d ON d.post_id=p.id AND d.target='feed' WHERE p.test_requested=2 ORDER BY a.published_at").all();
+  res.render('instagram-replay',{title:'Reposição de 30/11 e 01/12 · Feed',rows:rows.filter(r=>r.published_at&&replayReportDays.includes(dayInSaoPaulo(Date.parse(r.published_at)))),socialLabels,replayReportPath});
+ });
+ app.post(replayReportPath,requireUser,editor,checkCsrf,async(req,res)=>{
+  await runInstagram(db,{storage,readImage,meta,secret,replayDays:replayReportDays});
+  res.redirect(replayReportPath);
+ });
  app.post('/internal/instagram/run',async(req,res)=>{const token=String(req.get('authorization')||'').replace(/^Bearer /,'');if(!await authorizeWorkflow(db,token,{workflow:'instagram-publishing.yml',audience:'giro63-instagram'}))return res.sendStatus(401);res.set('Cache-Control','no-store').json(await processQueue());});
  return {storage,process:processQueue};
 }
