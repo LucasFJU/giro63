@@ -1,3 +1,7 @@
+const qualifierPatterns=[/suspeit[oa]s?/i,/segundo a pol[ií]cia/i,/alega[cç][aã]o/i,/acusad[oa]s?/i];
+export function attributionTerms(source){
+ return qualifierPatterns.map(pattern=>String(source).match(pattern)?.[0]).filter(Boolean);
+}
 import {createHash} from 'node:crypto';
 export const issueLabels={PHOTO_REVIEW:'Foto com crédito — conferir origem, contexto e direitos de uso',SOURCE_UNAUTHORIZED:'Fonte sem autorização de reutilização',INSUFFICIENT_FACTS:'Informação factual insuficiente',DUPLICATE:'Possível duplicidade não resolvida',UNCONFIRMED_NUMBER:'Número não confirmado',UNCONFIRMED_QUOTE:'Citação não confirmada',GENERATION_FAILED:'Falha na geração',INVALID_CONTENT:'Conteúdo inválido',IMAGE_PENDING:'Imagem ou autorização pendente',UNKNOWN_ALERT:'Alerta não classificado',LEGACY_REVIEW:'Conferência prévia da versão antiga',ATTRIBUTION_LOST:'Atribuição ou condição de suspeita removida',SENSITIVE:'Tema sensível',TAGS:'Tags sugeridas',CITY_ABSENT:'Cidade ausente ou não confirmada',SHORT_COMPLETE:'Texto curto: conferir os detalhes disponíveis',SOURCE_UPDATED:'Fonte atualizada após a preparação'};
 export const insufficientFacts=text=>String(text||'').replace(/<[^>]*>/g,'').trim().length<40;
@@ -25,7 +29,7 @@ export function factIssues(text,source){
  const normalize=t=>t.normalize('NFC').replace(/\s+/g,' ').trim().toLowerCase();
  const quotes=[...text.matchAll(/["“«]([^"”»]+)["”»]/g)].map(m=>normalize(m[1]));
  if(quotes.some(q=>!normalize(source).includes(q)))codes.push('UNCONFIRMED_QUOTE');
- for(const qualifier of [/suspeit[oa]s?/i,/segundo a pol[ií]cia/i,/alega[cç][aã]o/i,/acusad[oa]s?/i])if(qualifier.test(source)&&!qualifier.test(text))codes.push('ATTRIBUTION_LOST');
+ for(const qualifier of qualifierPatterns)if(qualifier.test(source)&&!qualifier.test(text))codes.push('ATTRIBUTION_LOST');
  return [...new Set(codes)];
 }
 export function imageEligible(article,approvedCover){
