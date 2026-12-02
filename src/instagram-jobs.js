@@ -12,7 +12,7 @@ export async function syncInstagramArticle(db,id,{becamePublished=false,userId=n
   if(db.dialect==='postgres')await db.prepare('SELECT pg_advisory_xact_lock(6363)').get();
   const a=await socialArticle(db,id),old=await db.prepare('SELECT * FROM instagram_posts WHERE article_id=?').get(id);if(!a)return null;
   if(a.archived_at||a.deleted_at||!['published','review'].includes(a.status)){if(old){await db.prepare('UPDATE instagram_posts SET cancelled=CASE WHEN cancelled=1 THEN 1 ELSE 2 END,test_requested=0 WHERE id=?').run(old.id);await db.prepare("UPDATE instagram_deliveries SET state='cancelled' WHERE post_id=? AND state NOT IN ('published','publishing','uncertain')").run(old.id);}return old;}
-  const settings=await socialSettings(db),stamp=new Date().toISOString(),version=sourceVersion(a),candidate=becamePublished&&settings.instagram_mode==='auto'&&!!settings.instagram_activated_at&&Date.parse(a.published_at)>=Date.parse(settings.instagram_activated_at)?1:0;
+  const settings=await socialSettings(db),stamp=new Date().toISOString(),version=sourceVersion(a),publishedAt=Date.parse(a.published_at),candidate=a.status==='published'&&!a.demo&&settings.instagram_mode==='auto'&&Number.isFinite(publishedAt)&&publishedAt<=Date.parse(stamp)&&dayInSaoPaulo(publishedAt)===dayInSaoPaulo(Date.parse(stamp))&&(becamePublished||publishedAt>=Date.parse(settings.instagram_activated_at))?1:0;
   const safeCaption=tags=>{try{return {caption:captionFor(a,articleLink(a,settings.public_url||'https://giro63.vercel.app'),tags),error:''};}catch{return {caption:'',error:'Legenda longa ou URL pública ausente. Ajuste o material social no painel.'};}};
   if(old){
    const sent=await db.prepare("SELECT target FROM instagram_deliveries WHERE post_id=? AND state IN ('published','publishing','uncertain')").all(old.id);
@@ -52,6 +52,11 @@ export async function runInstagram(db,{storage,readImage,meta,secret,allowPublis
  try{
   const settings=await socialSettings(db);if(settings.instagram_mode==='paused')return {message:'Instagram pausado.'};
   const feedOnly=!!replayDays||settings.instagram_destination==='feed';
+  if(!replayDays&&settings.instagram_mode==='auto'){
+   const day=dayInSaoPaulo(now),start=new Date(day+'T00:00:00-03:00').toISOString();
+   const pending=await db.prepare("SELECT a.id FROM articles a LEFT JOIN instagram_posts p ON p.article_id=a.id WHERE a.status='published' AND a.demo=0 AND COALESCE(a.archived_at,'')='' AND COALESCE(a.deleted_at,'')='' AND a.published_at>=? AND a.published_at>=? AND a.published_at<=? AND (p.id IS NULL OR (p.auto_candidate=0 AND p.cancelled=0)) ORDER BY a.published_at LIMIT 20").all(start,settings.instagram_activated_at||start,new Date(now).toISOString());
+   for(const a of pending)await syncInstagramArticle(db,a.id,{becamePublished:true});
+  }
   const posts=await db.prepare("SELECT p.* FROM instagram_posts p WHERE p.cancelled=0 AND (?=0 OR p.test_requested=2) AND EXISTS(SELECT 1 FROM instagram_deliveries d WHERE d.post_id=p.id AND ((?=0 AND p.test_requested<>2) OR d.target='feed') AND d.state NOT IN ('published','cancelled')) ORDER BY CASE WHEN p.auto_candidate=1 OR p.test_requested=1 THEN 0 ELSE 1 END,p.updated_at LIMIT 50").all(Number(!!replayDays),Number(feedOnly));let prepared=0,sent=0;
   let connection=await db.prepare("SELECT * FROM instagram_connection WHERE id='main'").get();
   if(replayDays&&connection?.username?.toLowerCase()!=='portalgiro63')return {message:'A conta conectada não é @portalgiro63.'};
@@ -115,7 +120,7 @@ export async function runInstagram(db,{storage,readImage,meta,secret,allowPublis
      else{const uncertain=publishing&&(error.uncertain||!error.status);await db.prepare('UPDATE instagram_deliveries SET state=?,error=?,next_attempt_at=?,updated_at=? WHERE post_id=? AND target=?').run(uncertain?'uncertain':'error',uncertain?'Resposta incerta. A publicação será conferida antes de reenviar.':error.code===190?'Conexão expirada. Reconecte o Instagram.':'Falha ao processar na Meta.'+(error.code?' Código '+Number(error.code)+'.':'')+(error.status?' HTTP '+Number(error.status)+'.':''),now+Math.min(3600000,60000*2**d.attempts),new Date(now).toISOString(),post.id,d.target);}
     }
    }
-   if(!replayDays)break;
+   if(!replayDays&&sent)break;
   }
   return {message:'Fila do Instagram conferida.',prepared,sent};
  }finally{await db.prepare('DELETE FROM automation_lock WHERE id=? AND owner=?').run('instagram-runner',owner);}

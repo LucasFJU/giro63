@@ -62,15 +62,26 @@ export async function trimAutomationQueue(db,now=Date.now()){
     }
   });
 }
-export async function runAutomation(db,{readFeed=fetchFeed,generate=generateNews,key=process.env.GEMINI_API_KEY,now=Date.now(),findImage=discoverImage,readImage=readSuggestedImage,storeImage=null,collect=true}={}){
+export async function runAutomation(db,{readFeed=fetchFeed,generate=generateNews,key=process.env.GEMINI_API_KEY,now=Date.now(),findImage=discoverImage,readImage=readSuggestedImage,storeImage=null,collect=true,collectOnly=false,scheduled=false}={}){
   const settings=Object.fromEntries((await db.prepare("SELECT key,value FROM settings WHERE key IN ('automation_paused','automation_publish')").all()).map(x=>[x.key,x.value]));
   if(settings.automation_paused!=='0')return {message:'Automação pausada.',hasMore:false};if(!key)return {message:'Configure GEMINI_API_KEY na Vercel.',hasMore:false};
   const owner=randomUUID(),lease=await db.prepare('INSERT INTO automation_lock(id,owner,expires_at) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET owner=excluded.owner,expires_at=excluded.expires_at WHERE automation_lock.expires_at<?').run('runner',owner,now+120000,now);
   if(!lease.changes)return {message:'Uma execução já está em andamento.',hasMore:false};
   const deadline=Date.now()+45000;let processed=0;
   try{
+    if(collect&&scheduled){
+      const slot=new Date(Math.floor(now/7200000)*7200000).toISOString();
+      const done=await db.prepare("SELECT 1 FROM automation_events WHERE created_at>=? AND message='Coleta de fontes concluída.' LIMIT 1").get(slot);
+      if(done)return {message:'Coleta já concluída nesta janela de duas horas.',hasMore:false};
+    }
+    let scanned=0;
     const sources=await db.prepare('SELECT * FROM automation_sources WHERE active=1 AND approved=1 ORDER BY region DESC,id').all();
-    if(collect)for(const source of sources){if(Date.now()>deadline-25000)break;try{await ingest(db,source,parseFeed(await readFeed(source.feed,source.hosts.split(',')),source.hosts.split(','),now),now);await db.prepare("UPDATE automation_sources SET last_error='' WHERE id=?").run(source.id);}catch(error){await db.prepare('UPDATE automation_sources SET last_error=? WHERE id=?').run(('Falha ao consultar ou validar o feed: '+String(error?.message||'erro desconhecido').replace(/\s+/g,' ').slice(0,160)),source.id);}}
+    if(collect)for(const source of sources){if(Date.now()>deadline-(collectOnly?8000:25000))break;scanned++;try{await ingest(db,source,parseFeed(await readFeed(source.feed,source.hosts.split(',')),source.hosts.split(','),now),now);await db.prepare("UPDATE automation_sources SET last_error='' WHERE id=?").run(source.id);}catch(error){await db.prepare('UPDATE automation_sources SET last_error=? WHERE id=?').run(('Falha ao consultar ou validar o feed: '+String(error?.message||'erro desconhecido').replace(/\s+/g,' ').slice(0,160)),source.id);}}
+    if(collect&&scanned===sources.length)await event(db,'Coleta de fontes concluída.',now);
+    if(collectOnly){
+      await trimAutomationQueue(db,now);
+      return {message:'Coleta de fontes: '+scanned+' de '+sources.length+' consultadas.',processed:0,hasMore:true};
+    }
     await db.prepare("UPDATE automation_items SET state=CASE WHEN attempts<2 THEN 'failed' ELSE 'review' END,note='Execução anterior interrompida.' WHERE state='processing' AND updated_at<?").run(new Date(now-120000).toISOString());
     await trimAutomationQueue(db,now);
     const selected=await selectAutomationItem(db,now),queue=selected?[selected]:[];
@@ -188,6 +199,6 @@ export function mountAutomation(app,{db,requireUser,editor,checkCsrf,storeImage}
   });
   app.post('/admin/automacao/itens/:id/descartar',requireUser,editor,checkCsrf,async(req,res)=>{await db.prepare("UPDATE automation_items SET state='discarded',note='Descartado pela redação.' WHERE id=? AND state<>'published'").run(req.params.id);res.redirect('/admin/automacao');});
   app.post('/internal/automation/run',async(req,res)=>{
-    const expected=Buffer.from(process.env.AUTOMATION_SECRET||''),supplied=Buffer.from(String(req.get('authorization')||'').replace(/^Bearer /,''));const staticAuth=expected.length>=32&&expected.length===supplied.length&&timingSafeEqual(expected,supplied);if(!staticAuth&&!await authorizeWorkflow(db,supplied.toString()))return res.sendStatus(401);const result=await runAutomation(db,{storeImage,collect:req.query.collect!=='0'});if(result.processed)app.locals.kickInstagram?.();res.set('Cache-Control','no-store').json(result);
+    const expected=Buffer.from(process.env.AUTOMATION_SECRET||''),supplied=Buffer.from(String(req.get('authorization')||'').replace(/^Bearer /,''));const staticAuth=expected.length>=32&&expected.length===supplied.length&&timingSafeEqual(expected,supplied);if(!staticAuth&&!await authorizeWorkflow(db,supplied.toString()))return res.sendStatus(401);const result=await runAutomation(db,{storeImage,collect:req.query.collect!=='0',collectOnly:req.query.collect==='only',scheduled:req.query.scheduled==='1'});if(result.processed)app.locals.kickInstagram?.();res.set('Cache-Control','no-store').json(result);
   });
 }
