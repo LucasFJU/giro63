@@ -1,12 +1,13 @@
 <section class="form-card" id="photo-management">
- <h2>Imagem da matéria</h2><p class="field-help">Informe o crédito, o texto alternativo e o endereço original da foto.</p>
+ <h2>Imagem da matéria</h2><p class="field-help">Escolha a capa e informe o crédito.</p>
  <% if(imageSuggestions.length){ %><div class="image-suggestions"><h3>Sugestões da automação</h3><p class="field-help">Direitos e contexto ainda não confirmados. A foto atual permanece até a aprovação.</p>
  <% imageSuggestions.forEach(s=>{ %><div class="image-suggestion">
  <img src="/admin/noticias/<%= article.id %>/imagem/<%= s.id %>" alt="Prévia não aprovada da imagem sugerida" loading="lazy" width="320" height="180">
  <a href="<%= s.source_page %>" target="_blank" rel="noopener noreferrer">Conferir publicação original</a>
  <% if(user.role==='editor'){ %><label class="checkbox-label"><input type="radio" name="image_suggestion" value="<%= s.id %>" data-suggested-image="/admin/noticias/<%= article.id %>/imagem/<%= s.id %>" data-source="<%= s.source %>" data-source-page="<%= s.source_page %>" data-alt="<%= s.alt %>" data-photographer="<%= s.photographer %>" data-caption="<%= s.caption %>"> Usar esta sugestão ao salvar</label><button type="submit" form="reject-photo-<%= s.id %>" class="button secondary">Descartar sugestão</button><% } %>
  </div><% }) %>
- <% if(user.role==='editor'){ %><label class="checkbox-label"><input type="radio" name="image_suggestion" value="" checked> Manter capa / usar arquivo enviado</label><div class="image-approval"><label class="checkbox-label"><input type="checkbox" name="image_rights_confirmed"> Confirmei que a imagem é adequada e pode ser usada.</label></div><% }else{ %><p>Aprovação disponível para editores.</p><% } %></div><% } %>
+ <% if(user.role==='editor'){ %><label class="checkbox-label"><input type="radio" name="image_suggestion" value="" checked> Manter capa / usar arquivo enviado</label><% }else{ %><p>Aprovação disponível para editores.</p><% } %></div><% } %>
+ <% if(user.role==='editor'&&(imageSuggestions.length||(typeof sourceItem!=='undefined'&&sourceItem&&article.status!=='published'))){ %><label class="checkbox-label"><input type="checkbox" name="image_rights_confirmed"> Confirmei que a imagem é adequada e pode ser usada.</label><% } %>
  <label for="image">Enviar imagem</label><input id="image" name="image" type="file" data-max-mb="<%= uploadLimitMb %>" accept="image/jpeg,image/png,image/webp">
  <p class="field-help">JPG, PNG ou WebP estático. Até <%= uploadLimitMb %> MB e 25 megapixels. A foto inteira será preservada na matéria.</p>
  <div class="photo-main-preview photo-frame photo-frame-cover"><img data-photo-preview alt="Prévia da imagem da matéria" <% if(article.cover){ %>src="<%= article.cover %>"<% } %>></div>

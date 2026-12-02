@@ -27,7 +27,7 @@ export async function syncInstagramArticle(db,id,{becamePublished=false,userId=n
   const tags=await db.prepare('SELECT t.name FROM tags t JOIN article_tags a ON a.tag_slug=t.slug WHERE a.article_id=? ORDER BY t.name').all(id),postId=randomUUID();
   await db.prepare('INSERT INTO instagram_posts(id,article_id,source_version,headline,standfirst,caption,auto_candidate,prepared_by,updated_at,error,art_template) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(postId,id,version,socialHeadline(a.title),a.summary,safeCaption(tags).caption,candidate,userId,stamp,safeCaption(tags).error,'navy');
   for(const target of ['feed','story'])await db.prepare('INSERT INTO instagram_deliveries(post_id,target,ratio,updated_at) VALUES(?,?,?,?)').run(postId,target,target==='feed'?'3:4':'9:16',stamp);
-  await socialEvent(db,postId,'Preparação criada; não equivale a autorização de envio.');return db.prepare('SELECT * FROM instagram_posts WHERE id=?').get(postId);
+  await socialEvent(db,postId,'Preparação criada para o Instagram.');return db.prepare('SELECT * FROM instagram_posts WHERE id=?').get(postId);
  };return inTransaction?action():transaction(db,action);
 }
 export const instagramArtAssetVersion=post=>digest(JSON.stringify(['art-v26-largura-das-linhas',post.source_version,post.headline,post.standfirst,post.photo_x,post.photo_y]));
@@ -36,7 +36,7 @@ export async function instagramArtOptions(db,a,post,readImage){
  return {image:await readImage(a.cover),headline:socialHeadline(post.headline),standfirst:post.standfirst,summaryDetails:[String(a.summary||'').trim(),...cardSummaryDetails(a.body)].filter(Boolean),category,x:post.photo_x,y:post.photo_y,template:post.art_template};
 }
 export async function prepareInstagramArt(db,post,storage,readImage){
- const a=await socialArticle(db,post.article_id);if(!a||!a.cover)throw Error('Escolha uma imagem de capa para preparar as artes. A autorização para envio é conferida separadamente.');
+ const a=await socialArticle(db,post.article_id);if(!a||!a.cover)throw Error('Escolha uma imagem de capa para preparar as artes.');
  if(a.archived_at||a.deleted_at||!['review','published'].includes(a.status))throw Error('Esta matéria não está disponível para preparação.');
  if(post.source_version!==sourceVersion(a))throw Error('A matéria mudou. Atualize a preparação.');
  const options=await instagramArtOptions(db,a,post,readImage),files={},assetVersion=instagramArtAssetVersion(post);
