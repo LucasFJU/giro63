@@ -108,7 +108,12 @@ export async function runInstagram(db,{storage,readImage,meta,secret,allowPublis
       await db.prepare("UPDATE instagram_deliveries SET container_id=?,state='ready' WHERE post_id=? AND target=?").run(id,post.id,d.target);
      }
      if(Date.now()>deadline-15000)break;
-     const status=await meta.status(id,token);if(status.status_code==='PUBLISHED'){await db.prepare("UPDATE instagram_deliveries SET state='published',error='',updated_at=? WHERE post_id=? AND target=?").run(new Date().toISOString(),post.id,d.target);continue;}
+     let status=await meta.status(id,token);
+     for(let poll=0;poll<3&&status.status_code==='IN_PROGRESS'&&Date.now()+17000<deadline;poll++){
+      await new Promise(resolve=>setTimeout(resolve,2000));
+      status=await meta.status(id,token);
+     }
+     if(status.status_code==='PUBLISHED'){await db.prepare("UPDATE instagram_deliveries SET state='published',error='',updated_at=? WHERE post_id=? AND target=?").run(new Date().toISOString(),post.id,d.target);continue;}
      if(status.status_code!=='FINISHED'){if(['ERROR','EXPIRED'].includes(status.status_code)){await db.prepare("UPDATE instagram_deliveries SET state='error',attempts=attempts+1,error='A Meta não processou a arte. Tente novamente no painel.',next_attempt_at=? WHERE post_id=? AND target=?").run(now+3600000,post.id,d.target);}continue;}
      const current=await socialArticle(db,a.id),latest=await db.prepare('SELECT * FROM instagram_posts WHERE id=?').get(post.id);if(eligibility(current,latest,(await socialSettings(db)).instagram_mode,connection,Date.now())||JSON.stringify([latest.art_template,latest.caption,latest.headline,latest.standfirst,latest.photo_x,latest.photo_y])!==JSON.stringify([post.art_template,post.caption,post.headline,post.standfirst,post.photo_x,post.photo_y]))continue;
      if(Date.now()>deadline-15000)break;
