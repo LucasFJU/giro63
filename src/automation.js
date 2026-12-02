@@ -69,18 +69,37 @@ export async function runAutomation(db,{readFeed=fetchFeed,generate=generateNews
   if(!lease.changes)return {message:'Uma execução já está em andamento.',hasMore:false};
   const deadline=Date.now()+45000;let processed=0;
   try{
-    if(collect&&scheduled){
-      const slot=new Date(Math.floor(now/7200000)*7200000).toISOString();
-      const done=await db.prepare("SELECT 1 FROM automation_events WHERE created_at>=? AND message='Coleta de fontes concluída.' LIMIT 1").get(slot);
-      if(done)return {message:'Coleta já concluída nesta janela de duas horas.',hasMore:false};
-    }
-    let scanned=0;
     const sources=await db.prepare('SELECT * FROM automation_sources WHERE active=1 AND approved=1 ORDER BY region DESC,id').all();
-    if(collect)for(const source of sources){if(Date.now()>deadline-(collectOnly?8000:25000))break;scanned++;try{await ingest(db,source,parseFeed(await readFeed(source.feed,source.hosts.split(',')),source.hosts.split(','),now),now);await db.prepare("UPDATE automation_sources SET last_error='' WHERE id=?").run(source.id);}catch(error){await db.prepare('UPDATE automation_sources SET last_error=? WHERE id=?').run(('Falha ao consultar ou validar o feed: '+String(error?.message||'erro desconhecido').replace(/\s+/g,' ').slice(0,160)),source.id);}}
-    if(collect&&scanned===sources.length)await event(db,'Coleta de fontes concluída.',now);
+    const slot=new Date(Math.floor(now/7200000)*7200000).toISOString();
+    const complete='Coleta de fontes concluída.',prefix='Fonte coletada: ';
+    if(collect&&scheduled){
+      const done=await db.prepare("SELECT 1 FROM automation_events WHERE created_at>=? AND message=? LIMIT 1").get(slot,complete);
+      if(done)return {message:'Coleta já concluída nesta janela de duas horas. Verificando a fila.',hasMore:true};
+    }
+    const scanned=new Set();
+    if(collect&&scheduled){
+      const previous=await db.prepare("SELECT message FROM automation_events WHERE created_at>=? AND message LIKE ?").all(slot,prefix+'%');
+      for(const row of previous)scanned.add(row.message.slice(prefix.length));
+    }
+    if(collect)for(const source of sources){
+      if(scanned.has(source.id))continue;
+      if(Date.now()>deadline-(collectOnly?8000:25000))break;
+      try{
+        await ingest(db,source,parseFeed(await readFeed(source.feed,source.hosts.split(',')),source.hosts.split(','),now),now);
+        await db.prepare("UPDATE automation_sources SET last_error='' WHERE id=?").run(source.id);
+        await event(db,prefix+source.id,now);
+        scanned.add(source.id);
+      }catch(error){
+        const issue='Falha ao consultar ou validar o feed: '+String(error?.message||'erro desconhecido').replace(/\s+/g,' ').slice(0,160);
+        await db.prepare('UPDATE automation_sources SET last_error=? WHERE id=?').run(issue,source.id);
+        await event(db,source.id+' · '+issue,now);
+      }
+    }
+    const collected=sources.filter(source=>scanned.has(source.id)).length;
+    if(collect&&collected===sources.length)await event(db,complete,now);
     if(collectOnly){
       await trimAutomationQueue(db,now);
-      return {message:'Coleta de fontes: '+scanned+' de '+sources.length+' consultadas.',processed:0,hasMore:true};
+      return {message:'Coleta de fontes: '+collected+' de '+sources.length+' concluídas.',processed:0,hasMore:true};
     }
     await db.prepare("UPDATE automation_items SET state=CASE WHEN attempts<2 THEN 'failed' ELSE 'review' END,note='Execução anterior interrompida.' WHERE state='processing' AND updated_at<?").run(new Date(now-120000).toISOString());
     await trimAutomationQueue(db,now);
