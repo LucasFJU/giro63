@@ -9,4 +9,16 @@ CREATE TABLE IF NOT EXISTS instagram_events(id TEXT PRIMARY KEY,post_id TEXT REF
 export async function initializeInstagram(db){
  if(db.dialect!=='postgres'){await db.exec(instagramSchema);const columns=new Set((await db.prepare('PRAGMA table_info(instagram_posts)').all()).map(c=>c.name));for(const name of ['art_template','generated_template'])if(!columns.has(name))await db.exec("ALTER TABLE instagram_posts ADD COLUMN "+name+" TEXT NOT NULL DEFAULT 'overlay'");}
  for(const [key,value] of [['instagram_mode','prepare'],['instagram_activated_at',''],['instagram_test_verified','0']])await db.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT DO NOTHING').run(key,value);
+ const registered=await db.prepare("SELECT 1 FROM instagram_connection WHERE id='main' AND lower(username)='portalgiro63' AND expires_at>?").get(Date.now());
+ const mode=(await db.prepare("SELECT value FROM settings WHERE key='instagram_mode'").get())?.value;
+ if(registered&&mode!=='paused'){
+  const migration=await db.prepare("INSERT INTO settings(key,value) VALUES('instagram_feed_publication_v1','1') ON CONFLICT DO NOTHING").run();
+  if(migration.changes)await enableInstagramFeed(db);
+ }
+}
+
+export async function enableInstagramFeed(db){
+ await db.prepare("INSERT INTO settings(key,value) VALUES('instagram_destination','feed') ON CONFLICT(key) DO UPDATE SET value=excluded.value").run();
+ await db.prepare("UPDATE settings SET value=? WHERE key='instagram_activated_at' AND value=''").run(new Date().toISOString());
+ await db.prepare("UPDATE settings SET value='auto' WHERE key='instagram_mode'").run();
 }

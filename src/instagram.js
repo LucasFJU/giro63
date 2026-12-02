@@ -1,6 +1,6 @@
 import {randomBytes,createHash} from 'node:crypto';
 import {transaction} from './postgres.js';
-import {initializeInstagram} from './instagram-schema.js';
+import {initializeInstagram,enableInstagramFeed} from './instagram-schema.js';
 import {instagramStorage} from './instagram-storage.js';
 import {metaClient,sealToken} from './instagram-meta.js';
 import {syncInstagramArticle,prepareInstagramArt,instagramArtAssetVersion,instagramArtOptions,runInstagram,socialArticle,socialSettings,socialEvent} from './instagram-jobs.js';
@@ -68,7 +68,7 @@ export async function mountInstagram(app,{db,requireUser,editor,checkCsrf,dataDi
    const expiresAt=lifetime?Date.now()+lifetime*1000:Date.UTC(9999,11,31);
    stage='storage';
    await db.prepare("INSERT INTO instagram_connection(id,account_id,username,account_type,token_cipher,expires_at,updated_at) VALUES('main',?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET account_id=excluded.account_id,username=excluded.username,account_type=excluded.account_type,token_cipher=excluded.token_cipher,expires_at=excluded.expires_at,updated_at=excluded.updated_at").run(accountId,'portalgiro63','BUSINESS',sealToken(result.access_token,secret),expiresAt,new Date().toISOString());
-   await db.prepare("UPDATE settings SET value='prepare' WHERE key='instagram_mode'").run();await db.prepare("UPDATE settings SET value='https://www.instagram.com/portalgiro63/' WHERE key='instagram' AND value=''").run();await socialEvent(db,null,'Conexão empresarial @portalgiro63 autorizada pelo editor '+valid.user_id+'. Modo de preparação preservado.');
+   await enableInstagramFeed(db);await db.prepare("UPDATE settings SET value='https://www.instagram.com/portalgiro63/' WHERE key='instagram' AND value=''").run();await socialEvent(db,null,'Conexão empresarial @portalgiro63 autorizada pelo editor '+valid.user_id+'. Envio automático ao Feed habilitado.');
    res.render('instagram-connected',{title:'Instagram conectado'});
   }catch(error){
    const detail={portfolio:'A Meta autorizou um portfólio diferente do configurado no Giro63.',portfolioMissing:'A API da Meta não retornou o ID do portfólio para este login.',account:'O portfólio autorizado não compartilhou o perfil @portalgiro63.',callback:'A Meta não retornou uma autorização válida.',exchange:'A Meta não aceitou a troca do código de autorização. Confira o App Secret e a URL de retorno.',profile:'O Giro63 não conseguiu verificar o perfil @portalgiro63 e as permissões recebidas.',storage:'O Giro63 recebeu a autorização, mas não conseguiu salvá-la.'};
