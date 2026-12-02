@@ -156,7 +156,7 @@ async function renderGiroCard({image,headline,standfirst,category,x,y,format,tem
   <linearGradient id="panel" ${format==='feed'?'gradientUnits="userSpaceOnUse" x1="369" y1="-80" x2="711" y2="1520"':'gradientTransform="matrix(.364815 .960417 -.960417 .205208 .980208 -.102604)"'}><stop offset=".5323" stop-color="#0e283f"/><stop offset=".9436" stop-color="#091e30"/></linearGradient>
   <clipPath id="panel-area"><rect x="0" y="${photo}" width="1080" height="${height-photo}"/></clipPath>
  </defs>
-  <g clip-path="url(#panel-area)">${rect(0,0,1080,height,light?'#ffffff':'url(#panel)')}</g>
+  <g clip-path="url(#panel-area)">${rect(0,0,1080,height,light?'#FBFCFE':'url(#panel)')}</g>
   ${rect(0,photo,1080,5,'#22415a')}${rect(0,photo,180,5,'#ed521a')}
   ${light?'':`<ellipse cx="1027" cy="${height+156}" rx="274.5" ry="202" fill="#ff6600"/>`}
   <rect x="${textX}" y="${tagY}" width="${tagWidth}" height="${tagHeight}" rx="${tagHeight/2}" fill="#ff6600"/>

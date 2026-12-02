@@ -30,7 +30,7 @@ export async function syncInstagramArticle(db,id,{becamePublished=false,userId=n
   await socialEvent(db,postId,'Preparação criada para o Instagram.');return db.prepare('SELECT * FROM instagram_posts WHERE id=?').get(postId);
  };return inTransaction?action():transaction(db,action);
 }
-export const instagramArtAssetVersion=post=>digest(JSON.stringify(['art-v26-largura-das-linhas',...(post.art_template==='light'?['light-v1']:[]),post.source_version,post.headline,post.standfirst,post.photo_x,post.photo_y]));
+export const instagramArtAssetVersion=post=>digest(JSON.stringify(['art-v26-largura-das-linhas',...(post.art_template==='light'?['light-v2']:[]),post.source_version,post.headline,post.standfirst,post.photo_x,post.photo_y]));
 export async function instagramArtOptions(db,a,post,readImage){
  const category=(await db.prepare('SELECT name FROM editorial_categories WHERE slug=?').get(a.category))?.name||a.category;
  return {image:await readImage(a.cover),headline:socialHeadline(post.headline),standfirst:post.standfirst,summaryDetails:[String(a.summary||'').trim(),...cardSummaryDetails(a.body)].filter(Boolean),category,x:post.photo_x,y:post.photo_y,template:post.art_template};
