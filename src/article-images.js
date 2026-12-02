@@ -56,8 +56,8 @@ export async function readSuggestedImage(value){
  try{const bytes=await fetchApprovedBuffer(value.image_url,hosts,{maxBytes:4*1024*1024,accept:'image/jpeg,image/png,image/webp'});
  const meta=await sharp(bytes,{limitInputPixels:25e6}).metadata();if(!['jpeg','png','webp'].includes(meta.format)||meta.pages>1)throw Error();return bytes;}catch{throw Error('Não foi possível validar ou baixar a sugestão. Confira se a fonte oferece JPG, PNG ou WebP estático de até 4 MB e 25 megapixels. A capa anterior foi preservada.');}
 }
-export function checkImageApproval(body,photo,alt){
- if(body.image_rights_confirmed!=='on'||body.image_context_confirmed!=='on'||!photo.photo_photographer||!photo.photo_source||!photo.photo_source_url||!photo.photo_license||!alt)throw Error('Para aprovar a sugestão, preencha fotógrafo, fonte, licença e descrição acessível e confirme os direitos e a relação com a notícia.');
+export function checkImageApproval(body,credit){
+ if(body.image_rights_confirmed!=='on'||!String(credit||'').trim())throw Error('Informe o crédito e confirme que a imagem é adequada e pode ser usada.');
 }
 
 export function automaticImageEligible(image){return !!image&&new URL(image.source_page).hostname==='agenciabrasil.ebc.com.br'&&image.source==='Agência Brasil'&&!!image.photographer&&!!image.alt&&!!image.caption&&image.license==='Uso jornalístico com crédito — https://www.gov.br/pt-br/servicos/acessar-material-fotojornalistico-gratuitamente';}
@@ -65,5 +65,5 @@ export function automaticImageEligible(image){return !!image&&new URL(image.sour
 // Editorial policy: credited source photos may be used with a separate pending review.
 export function creditedImageEligible(image){
  try{sourceImages(image.source_page);approvedUrl(image.image_url,sourceImages(image.source_page));}catch{return false;}
- return !!image.photographer?.trim()&&!!image.caption?.trim()&&!!image.alt?.trim()&&!/direitos reservados|reprodu[cç][aã]o proibida|republica[cç][aã]o proibida/i.test([image.photographer,image.source,image.caption,image.license].join(' '));
+ return !!image.photographer?.trim()&&!/direitos reservados|reprodu[cç][aã]o proibida|republica[cç][aã]o proibida/i.test([image.photographer,image.source,image.caption,image.license].join(' '));
 }

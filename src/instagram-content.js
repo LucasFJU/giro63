@@ -45,7 +45,7 @@ export function captionFor(a,url,tags=[]){
  const caption=format();
  if(caption.length>2200)throw Error('A legenda ultrapassa 2.200 caracteres. Ajuste o resumo ou os créditos antes de preparar.');return caption;
 }
-export function socialImageReady(a){return !!a.cover&&!/\/(og-giro63\.png|cerrado\.jpg)(?:$|\?)/.test(a.cover)&&['credit','cover_alt','photo_source_url'].every(k=>String(a[k]||'').trim());}
+export function socialImageReady(a){return !!String(a.cover||'').trim();}
 export function missedInstagramDay(article,post,now){
  if(!post.auto_candidate||post.test_requested)return false;
  const published=Date.parse(article.published_at);
@@ -57,7 +57,7 @@ export function eligibility(a,post,mode,connection,now=Date.now()){
  if(a.demo)return 'Conteúdo demonstrativo não é enviado ao Instagram.';
  if(a.status!=='published')return 'Aguardando publicação da matéria no site.';
  if(missedInstagramDay(a,post,now))return 'Prazo do envio automático encerrado. A publicação no site é de outro dia ou ainda não chegou ao horário.';
- if(!socialImageReady(a))return 'Informe uma foto, o crédito, o texto alternativo e o endereço original.';
+ if(!socialImageReady(a))return 'Adicione uma imagem de capa para gerar a arte.';
  if(post.source_version!==sourceVersion(a))return 'A matéria mudou. Atualize a preparação.';
  if(post.cancelled)return 'Envio cancelado pela redação.';
  if(!connection||Number(connection.expires_at)<=now)return 'Conecte novamente a conta empresarial do Instagram.';

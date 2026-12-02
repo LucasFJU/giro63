@@ -28,8 +28,8 @@ export function factIssues(text,source){
  for(const qualifier of [/suspeit[oa]s?/i,/segundo a pol[ií]cia/i,/alega[cç][aã]o/i,/acusad[oa]s?/i])if(qualifier.test(source)&&!qualifier.test(text))codes.push('ATTRIBUTION_LOST');
  return [...new Set(codes)];
 }
-export function imageEligible(article,approvedCover,creditedPending=false){
- return !!approvedCover&&article.cover===approvedCover&&!/\/(?:og-giro63\.png|cerrado\.jpg)(?:$|\?)/.test(article.cover)&&['credit','cover_alt','photo_photographer','photo_source','photo_source_url',...(creditedPending?[]:['photo_license'])].every(k=>String(article[k]||'').trim());
+export function imageEligible(article,approvedCover){
+ return !!approvedCover&&article.cover===approvedCover&&!/\/(?:og-giro63\.png|cerrado\.jpg)(?:$|\?)/.test(article.cover)&&!!String(article.credit||'').trim();
 }
 export function publicationError(message){return Object.assign(new Error(message),{publication:true});}
 export function sourceFooter(source,url){const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));return '<p>Conteúdo preparado a partir de informações de '+esc(source)+'. <a href="'+esc(url)+'">Leia a publicação original</a>.</p>';}

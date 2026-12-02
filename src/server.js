@@ -204,18 +204,21 @@ export async function createApp({dataDir=process.env.GIRO63_DATA_DIR||path.join(
     let photo;try{photo=photoValues(req.body,old||{});Object.assign(a,photo);}catch(error){Object.assign(a,Object.fromEntries(photoFields.map(key=>[key,String(req.body[key]??old?.[key]??'')])));return res.status(400).render('edit',{title:'Revise a imagem',article:a,error:'Confira o endereço HTTPS da fonte e os valores do recorte (0, 25, 50, 75 ou 100).'});}
     if(!a.title||!a.summary||!a.body.replace(/<[^>]*>/g,'').trim()||!res.locals.categories.some(c=>c[0]===a.category))return res.status(400).render('edit',{title:'Revise a matéria',article:a,error:'Preencha título, resumo, conteúdo e uma editoria válida.'});
     try {
-      let selected=null,file=req.file;const approvalBody={...req.body,image_rights_confirmed:req.body.editorial_image_rights||req.body.image_rights_confirmed,image_context_confirmed:req.body.editorial_image_context||req.body.image_context_confirmed};
+      let selected=null,file=req.file;const approvalBody={...req.body,image_rights_confirmed:req.body.editorial_image_rights||req.body.image_rights_confirmed};
       if(req.body.image_suggestion){
         if(!isEditor)return res.status(403).render('error',{title:'Aprovação restrita',message:'Apenas editores podem aprovar imagens sugeridas.'});
         if(req.file)throw Error('Escolha uma sugestão ou um novo arquivo, não ambos.');
         selected=await db.prepare("SELECT * FROM article_image_suggestions WHERE id=? AND article_id=? AND status='pending'").get(String(req.body.image_suggestion),old?.id||0);if(!selected)throw Error('Sugestão indisponível. Reabra a matéria.');
-        checkImageApproval(approvalBody,photo,a.cover_alt);file={buffer:await suggestedImageReader(selected)};
+        a.credit||=[selected.photographer,selected.source].filter(Boolean).join(' / ');
+        a.cover_alt||=selected.alt||'';
+        checkImageApproval(approvalBody,a.credit);file={buffer:await suggestedImageReader(selected)};
       }
-      if(photo.photo_photographer||photo.photo_source)a.credit=[photo.photo_photographer,photo.photo_source].filter(Boolean).join(' / ');
+      if(!a.credit&&(photo.photo_photographer||photo.photo_source))a.credit=[photo.photo_photographer,photo.photo_source].filter(Boolean).join(' / ');
       if(req.file&&!a.credit)return res.status(400).render('edit',{title:'Crédito obrigatório',article:a,error:'Informe o crédito da imagem antes de enviar.'});
       const image=await saveImage(file);if(image)a.cover=image;
       if(!a.cover)a.cover='/images/cerrado.jpg';
       if(desired==='published'&&!a.demo&&(!a.sources||!a.credit))return res.status(400).render('edit',{title:'Revise a publicação',article:a,error:'Matérias reais precisam de fontes e crédito da imagem para publicação. Reenvie a imagem se ela ainda não estava salva.'});
+      a.cover_alt||=a.photo_caption||a.title;
       await media.generate(a.cover);
       if(file||a.photo_x!==(old?.photo_x??50)||a.photo_y!==(old?.photo_y??50)||!old?.photo_share){
         const bytes=file?.buffer||await imageBuffer(a.cover);
@@ -224,9 +227,9 @@ export async function createApp({dataDir=process.env.GIRO63_DATA_DIR||path.join(
       const now=new Date().toISOString();
       const importedItem=old?await db.prepare('SELECT i.*,s.approved AS source_approved,s.region FROM automation_items i JOIN automation_sources s ON s.id=i.source_id WHERE i.article_id=?').get(old.id):null;
       let approvedCover=importedItem?.approved_cover||'';
-      if(importedItem&&['credit','cover_alt','photo_photographer','photo_source','photo_source_url','photo_license'].some(k=>a[k]!==old[k]))approvedCover='';
-      if(importedItem&&!isEditor&&(approvalBody.image_rights_confirmed==='on'||approvalBody.image_context_confirmed==='on'))return res.sendStatus(403);
-      if(importedItem&&(selected||approvalBody.image_rights_confirmed==='on'||approvalBody.image_context_confirmed==='on')){checkImageApproval(approvalBody,photo,a.cover_alt);approvedCover=a.cover;}
+      if(importedItem&&a.cover!==old.cover)approvedCover='';
+      if(importedItem&&!isEditor&&(approvalBody.image_rights_confirmed==='on'))return res.sendStatus(403);
+      if(importedItem&&(selected||approvalBody.image_rights_confirmed==='on')){checkImageApproval(approvalBody,a.credit);approvedCover=a.cover;}
       if(importedItem&&file&&!selected&&approvalBody.image_rights_confirmed!=='on')approvedCover='';
       let blocks=[],pending=[],resolution='';
       if(importedItem){
@@ -244,7 +247,7 @@ export async function createApp({dataDir=process.env.GIRO63_DATA_DIR||path.join(
           blocks=blocks.filter(c=>!cleared.includes(c));resolution=note+' · códigos conferidos: '+cleared.join(', ')+(classified?' · classificação: '+classified:'');
         }
         if(!importedItem.source_approved)blocks.push('SOURCE_UNAUTHORIZED');
-        if(!imageEligible(a,approvedCover,pending.includes('PHOTO_REVIEW')))blocks.push('IMAGE_PENDING');
+        if(!imageEligible(a,approvedCover))blocks.push('IMAGE_PENDING');
         blocks=[...new Set(blocks)];pending=[...new Set(pending)];
         res.locals.sourceItem={...res.locals.sourceItem,blockers:JSON.stringify(blocks)};
         if(desired==='published'&&blocks.length)throw publicationError('Publicação bloqueada: '+blocks.map(c=>issueLabels[c]||issueLabels.UNKNOWN_ALERT).join('; ')+'. Salve o rascunho ou conclua as conferências indicadas.');
