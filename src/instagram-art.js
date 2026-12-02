@@ -123,12 +123,14 @@ const cardLayouts={
  story:{label:'Story 9:16',height:1920,photo:930,tagY:902,titleY:1022,summaryY:1321,footerLine:1615,markY:1729,footerY:1755}
 };
 
-async function renderGiroCard({image,headline,standfirst,category,x,y,format,summaryDetails=[]}){
+async function renderGiroCard({image,headline,standfirst,category,x,y,format,template,summaryDetails=[]}){
  const layout=cardLayouts[format];
  if(!layout)throw Error('Formato inválido.');
  const {height,photo,tagY,titleY,summaryY,footerLine,markY,footerY}=layout;
  const textX=68,titleWidth=948,titleSize=57,titleTracking=-.6,leading=73,summarySize=26,markX=64,siteX=1016;
- const ink='#fbfcfe',muted='#d8e4ec',site='portalgiro63.com.br';
+ const light=template==='light';
+ const ink=light?'#091e30':'#fbfcfe',muted=light?'#365065':'#d8e4ec';
+ const divider=light?'#9babb7':'#365065',site='portalgiro63.com.br';
  let titleLines,size=titleSize,lineHeight;
  for(;size>=44;size-=2){
   titleLines=lines(headline,merriweather,size,titleWidth,titleTracking);
@@ -147,21 +149,21 @@ async function renderGiroCard({image,headline,standfirst,category,x,y,format,sum
  const picture=await sharp(original.data).resize(crop.width,crop.height,{fit:'fill'}).extract({
   left:Math.round(crop.overflowX*x/100),top:Math.round(crop.overflowY*y/100),width:1080,height:photo
  }).toBuffer();
- const brand=await sharp(cardMark).resize({width:172}).png().toBuffer();
+ const brand=await sharp(light?Buffer.from(cardMark.toString().replaceAll('#FBFCFE','#091E30')):cardMark).resize({width:172}).png().toBuffer();
  const rect=(left,top,w,h,color)=>`<rect x="${left}" y="${top}" width="${w}" height="${h}" fill="${color}"/>`;
  // The Figma gradient is relative to the entire card, including the area behind the photo.
  const art=`<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="${height}"><defs>
   <linearGradient id="panel" ${format==='feed'?'gradientUnits="userSpaceOnUse" x1="369" y1="-80" x2="711" y2="1520"':'gradientTransform="matrix(.364815 .960417 -.960417 .205208 .980208 -.102604)"'}><stop offset=".5323" stop-color="#0e283f"/><stop offset=".9436" stop-color="#091e30"/></linearGradient>
   <clipPath id="panel-area"><rect x="0" y="${photo}" width="1080" height="${height-photo}"/></clipPath>
  </defs>
-  <g clip-path="url(#panel-area)">${rect(0,0,1080,height,'url(#panel)')}</g>
+  <g clip-path="url(#panel-area)">${rect(0,0,1080,height,light?'#ffffff':'url(#panel)')}</g>
   ${rect(0,photo,1080,5,'#22415a')}${rect(0,photo,180,5,'#ed521a')}
-  <ellipse cx="1027" cy="${height+156}" rx="274.5" ry="202" fill="#ff6600"/>
+  ${light?'':`<ellipse cx="1027" cy="${height+156}" rx="274.5" ry="202" fill="#ff6600"/>`}
   <rect x="${textX}" y="${tagY}" width="${tagWidth}" height="${tagHeight}" rx="${tagHeight/2}" fill="#ff6600"/>
   ${paths(label,interBold,labelSize,textX+(tagWidth-labelWidth)/2,tagY+40,'#fbfcfe')}
   ${titleLines.map((line,i)=>paths(line,merriweather,size,textX,titleY+size*.91+i*lineHeight,ink,titleTracking)).join('')}
   ${summary.parts.map((line,i)=>paths(line,inter,summary.size,textX,summaryTop+summary.size*.89+i*40,muted)).join('')}
-  ${rect(64,footerLine,952,1,'#365065')}${rect(markX+193,markY+6,1,24,'#365065')}
+  ${rect(64,footerLine,952,1,divider)}${rect(markX+193,markY+6,1,24,divider)}
   ${paths('O Tocantins em movimento.',inter,24,markX+214,footerY,muted)}
   ${paths(site,inter,24,siteX-width(site,inter,24),footerY,muted)}
  </svg>`;
