@@ -28,6 +28,8 @@ body:not(.admin-body) .site-header .main-nav{position:sticky;top:0;z-index:40;tr
 .regional-search svg{flex:none;color:var(--white)}
 #tocantins #regional-query{border:0;min-width:0;width:100%;font:inherit;font-size:.8rem;background:transparent;color:var(--white);padding:.65rem .15rem}
 #tocantins #regional-query::placeholder{color:var(--sand)}
+#tocantins #regional-query:focus{outline:none}
+#tocantins .regional-search:focus-within{background:color-mix(in srgb,var(--navy) 76%,var(--white))}
 #tocantins .original-city-pills{border-block:1px solid var(--giro-navy-surface);padding:15px 0;margin:19px 0;gap:7px}
 #tocantins [data-city-results]{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:12px}
 #tocantins .original-region-stories{gap:15px}
