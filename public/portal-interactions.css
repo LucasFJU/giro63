@@ -47,7 +47,7 @@ body:not(.admin-body) .site-header .main-nav{position:sticky;top:0;z-index:40;tr
 
 @media(min-width:901px){.home-main [data-editorial-section] .news-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 
-.giro-masthead{background:var(--copper);color:var(--white)}
+.giro-masthead{background:var(--copper);color:var(--white);pointer-events:auto}
 .giro-masthead-inner{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:clamp(12px,3vw,40px);min-height:78px;padding-block:10px}
 .giro-header-brand{display:grid;justify-items:center;gap:4px;color:var(--white);text-align:center;grid-column:2;grid-row:1;max-width:100%}
 .giro-header-brand img{display:block;filter:brightness(0) invert(1);width:clamp(112px,14vw,165px);height:auto}
