@@ -13,7 +13,7 @@ body:not(.admin-body) .site-header .main-nav{position:sticky;top:0;z-index:40;tr
 .original-region-stories article{padding:14px;border:1px solid var(--giro-navy-surface);border-radius:10px}.original-region-stories h3{margin:4px 0;font-size:1rem}.original-region-stories a{color:inherit}
 .original-city-pills,.original-weather-pills{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
 .original-city-pills button,.original-weather-pills button,[data-city-results] button,[data-region-clear]{border:0;border-radius:999px;background:var(--giro-navy-surface);color:var(--white);cursor:pointer;padding:.46rem .65rem;font:inherit;font-size:.76rem}
-.original-city-pills button[aria-pressed=true],.original-weather-pills button[aria-pressed=true]{background:var(--copper);color:var(--navy);font-weight:700}
+.original-city-pills button[aria-pressed=true],.original-weather-pills button[aria-pressed=true]{background:var(--copper);color:var(--white);font-weight:700}
 #regional-query{display:block;max-width:100%;border:1px solid var(--line);padding:.55rem;border-radius:7px}
 @media(max-width:900px){.original-feed-columns{grid-template-columns:minmax(0,1fr)}.original-feed-columns .original-sidebar{position:static}}
 @media(max-width:760px){body:not(.admin-body) .site-header .menu-toggle{display:none}body:not(.admin-body) .site-header #nav-links{position:static;display:flex!important;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity;white-space:nowrap;min-width:0;max-width:100%;background:transparent}body:not(.admin-body) .site-header #nav-links>a{flex:none;scroll-snap-align:center}}
@@ -73,7 +73,7 @@ body:not(.admin-body) .site-header .main-nav{position:sticky;top:0;z-index:40;tr
 #tocantins .regional-card-meta>span{color:var(--sand);letter-spacing:.015em}
 #tocantins .regional-card-meta time{white-space:nowrap}
 #tocantins .original-region-stories h3{font-size:.99rem;line-height:1.35}
-:is(#tocantins :is(.regional-card-link,.original-city-pills>a),.home-main .home-editorial .section-heading>a,.home-main .home-editorial-pair .digest-heading>a){display:inline-flex;align-items:center;min-height:40px;padding:6px 12px;border-radius:8px;background:var(--copper);color:var(--navy);font-weight:800;text-decoration:none}
+:is(#tocantins :is(.regional-card-link,.original-city-pills>a),.home-main .home-editorial .section-heading>a,.home-main .home-editorial-pair .digest-heading>a){display:inline-flex;align-items:center;min-height:40px;padding:6px 12px;border-radius:8px;background:var(--copper);color:var(--white);font-weight:800;text-decoration:none}
 #tocantins .regional-card-link{align-self:flex-start}
 :is(#tocantins :is(.regional-card-link,.original-city-pills>a),.home-main .home-editorial .section-heading>a,.home-main .home-editorial-pair .digest-heading>a):hover{text-decoration:underline}
 :is(#tocantins :is(.regional-card-link,.original-city-pills>a),.home-main .home-editorial .section-heading>a,.home-main .home-editorial-pair .digest-heading>a):focus-visible{outline:2px solid var(--white);outline-offset:3px}
