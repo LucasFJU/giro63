@@ -1,13 +1,16 @@
 :root{--giro-navy-surface:color-mix(in srgb,var(--navy) 88%,var(--white))}
 
-html{scroll-behavior:smooth;scroll-padding-top:76px}
+html{--header-nav-height:46px;scroll-behavior:smooth;scroll-padding-top:calc(var(--header-nav-height) + 16px)}
 body:not(.admin-body) .site-header{display:contents}
-body:not(.admin-body) .site-header .main-nav{position:sticky;top:0;z-index:40;--header-nav-height:46px;transform:none!important;opacity:1!important;visibility:visible!important;transition:box-shadow .2s}
+body:not(.admin-body) .site-header .main-nav{position:sticky;top:0;z-index:40;transform:none!important;opacity:1!important;visibility:visible!important;transition:box-shadow .2s}
 .site-header .main-nav.editorias-scrolled{box-shadow:0 3px 12px #102a4329}
-.original-feed-columns{display:grid;grid-template-columns:minmax(0,2fr) minmax(245px,1fr);align-items:start;gap:28px;margin-top:30px}
-.original-feed-columns>.news-section{margin-top:0}
-.original-feed-columns .original-sidebar{position:sticky;top:76px;align-self:start;min-width:0}
-.original-sidebar .weather{display:block;margin:18px 0;padding:20px}.original-sidebar .weather-reading{display:flex;flex-wrap:wrap;gap:10px}.original-sidebar .most-read{margin-top:0}.original-sidebar .ad-placeholder{margin:20px 0}
+.home-main .home-latest{padding-top:clamp(30px,4vw,56px)}
+.home-main .home-latest .news-grid{row-gap:clamp(24px,3.5vw,52px)}
+.home-widgets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:var(--home-gutter);margin-top:clamp(32px,5vw,72px)}
+.home-widgets>.most-read,.home-widgets>.weather-brief{margin:0;min-width:0}
+.home-main :is(.home-latest h2,.home-widgets [id]){scroll-margin-top:0}
+.home-main .home-widgets + .ad-sidebar{max-width:355px;margin:24px 0 0 auto}
+@media(max-width:760px){.home-widgets{grid-template-columns:minmax(0,1fr);gap:18px}}
 .portal-click-card{position:relative}.portal-click-card .card-image{overflow:hidden}.portal-click-card .card-image img{transition:transform .22s}.portal-click-card:hover .card-image img{transform:scale(1.05)}.portal-click-card:hover h3 a{color:var(--copper-text)}.portal-click-card h3 a::after{position:absolute;inset:0;content:''}.portal-click-card:focus-within{outline:2px solid var(--copper);outline-offset:4px}
 .original-region-stories{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:15px}
 .original-region-stories article{padding:14px;border:1px solid var(--giro-navy-surface);border-radius:10px}.original-region-stories h3{margin:4px 0;font-size:1rem}.original-region-stories a{color:inherit}
@@ -15,7 +18,6 @@ body:not(.admin-body) .site-header .main-nav{position:sticky;top:0;z-index:40;--
 .original-city-pills button,.original-weather-pills button,[data-city-results] button,[data-region-clear]{border:0;border-radius:999px;background:var(--giro-navy-surface);color:var(--white);cursor:pointer;padding:.46rem .65rem;font:inherit;font-size:.76rem}
 .original-city-pills button[aria-pressed=true],.original-weather-pills button[aria-pressed=true]{background:var(--copper);color:var(--white);font-weight:700}
 #regional-query{display:block;max-width:100%;border:1px solid var(--line);padding:.55rem;border-radius:7px}
-@media(max-width:900px){.original-feed-columns{grid-template-columns:minmax(0,1fr)}.original-feed-columns .original-sidebar{position:static}}
 @media(max-width:760px){body:not(.admin-body) .site-header .menu-toggle{display:none}body:not(.admin-body) .site-header #nav-links{position:static;display:flex!important;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity;white-space:nowrap;min-width:0;max-width:100%;background:transparent}body:not(.admin-body) .site-header #nav-links>a{flex:none;scroll-snap-align:center}}
 @media(max-width:600px){.original-region-stories{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.portal-click-card .card-image img{transition:none}}
@@ -39,8 +41,8 @@ body:not(.admin-body) .site-header .main-nav{position:sticky;top:0;z-index:40;--
 #tocantins .original-region-stories h3{font:700 1rem/1.4 var(--sans);margin:0}
 #tocantins .regional-card-link{margin-top:auto;color:var(--white);font-weight:700;font-size:.75rem}
 #tocantins a:hover{text-decoration:underline}
-.original-sidebar .most-read li a{grid-template-columns:auto minmax(0,1fr)}
-.original-sidebar .most-read li img{display:none}
+.home-widgets .most-read li a{grid-template-columns:auto minmax(0,1fr)}
+.home-widgets .most-read li img{display:none}
 
 @media(max-width:650px){.regional-heading{grid-template-columns:minmax(0,1fr)}}
 
@@ -85,22 +87,35 @@ body:not(.admin-body) .site-header .main-nav{position:sticky;top:0;z-index:40;--
 #tocantins.cities-section{display:block}#tocantins .original-city-pills{align-items:center}#tocantins .regional-heading p{max-width:none}
 
 .home-main{--home-rail:clamp(245px,26%,355px);--home-gutter:clamp(24px,2.2vw,36px)}
-.home-main .original-feed-columns>.news-section{padding-top:0}
-.home-main .original-feed-columns>.original-sidebar>:first-child{margin-top:0}
-@media(min-width:901px){.home-main .lead-grid,.home-main .original-feed-columns{grid-template-columns:minmax(0,1fr) var(--home-rail);column-gap:var(--home-gutter)}}
-@media(max-width:900px){.home-main .lead-grid,.home-main .original-feed-columns{grid-template-columns:minmax(0,1fr)}}
+@media(min-width:901px){.home-main .lead-grid{grid-template-columns:minmax(0,1fr) var(--home-rail);column-gap:var(--home-gutter)}}
+@media(max-width:900px){.home-main .lead-grid{grid-template-columns:minmax(0,1fr)}}
 
-.original-feed-columns>.original-sidebar .weather-brief{padding:14px 16px;margin:12px 0 0;background:var(--navy);color:var(--white)}
-.weather-brief-head,.weather-brief-foot{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
-.weather-brief .weather-brief-head h2{font:800 .72rem/1.25 var(--sans);text-transform:uppercase;letter-spacing:.035em;margin:0;color:var(--white)}
-.weather-brief-head>span{font-size:.59rem;line-height:1.2;border-radius:999px;background:var(--giro-navy-surface);padding:3px 6px}
-.weather-brief .original-weather-pills{margin:.45rem 0;gap:4px}.weather-brief .original-weather-pills>button{background:var(--giro-navy-surface);padding:.28rem .5rem;font-size:.66rem}.weather-brief .original-weather-pills>button[aria-pressed=true]{background:var(--copper)}
-.weather-brief-reading{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:7px;border-top:1px solid var(--giro-navy-surface);padding-top:8px}
-.weather-brief-reading>div:first-child>strong{display:block;font:800 1.95rem/1.1 var(--sans)}.weather-brief-city,.weather-brief-reading p{font-size:.7rem;margin:0;color:var(--sand)}
-.weather-brief-reading>div:last-child{display:grid;text-align:right;gap:4px;font-size:.7rem}.weather-brief-reading>div:last-child>span{color:var(--sand)}
-.weather-brief .weather-brief-foot .weather-locate,.weather-brief .weather-brief-foot>a{color:var(--sand);font-size:.65rem;margin:.3rem 0 0}.weather-brief .weather-location-help:empty{display:none}
-@media(min-width:901px){.original-feed-columns{align-items:stretch}.original-feed-columns>.original-sidebar{align-self:stretch;display:flex;flex-direction:column}.original-feed-columns>.original-sidebar .weather-brief{margin-top:auto}.original-feed-columns>.original-sidebar>.most-read{margin-bottom:12px}}
-
+.home-widgets>.weather-brief{display:block;padding:clamp(18px,2.2vw,30px);background:var(--navy);color:var(--white)}
+.weather-brief-head,.weather-brief-foot{display:flex;justify-content:space-between;align-items:center;gap:10px 16px;flex-wrap:wrap}
+.weather-brief .weather-brief-head h2{flex:initial;font:500 clamp(1.35rem,2.1vw,1.85rem)/1.15 var(--serif);margin:0;color:var(--white)}
+.weather-brief-head>span{color:var(--sand);font-size:.7rem;border-radius:999px;background:var(--giro-navy-surface);padding:5px 9px}
+.weather-brief-cities{margin-block:14px}
+.weather-brief .original-weather-pills{margin:0;gap:6px}
+.weather-brief .original-weather-pills>button{min-height:34px;background:var(--giro-navy-surface);padding:.3rem .7rem;font-size:.75rem}
+.weather-brief .original-weather-pills>button[aria-pressed=true]{background:var(--copper);color:var(--white)}
+.weather-brief .weather-other-cities{margin-top:6px;color:var(--sand);font-size:.75rem}
+.weather-brief .weather-other-cities summary{width:fit-content;padding-block:7px;cursor:pointer}
+.weather-brief .weather-other-cities select{margin-top:4px}
+.weather-brief-forecast{min-height:154px;border-block:1px solid #ffffff26;display:grid;align-items:center;padding-block:14px;overflow-anchor:none}
+.weather-brief-reading{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px}
+.weather-brief-city{display:block;color:#ffb495;font-size:.82rem;font-weight:700}
+.weather-brief-current>strong{display:block;font:750 clamp(2.6rem,4vw,3.65rem)/1.06 var(--sans);letter-spacing:-.05em;white-space:nowrap;margin:3px 0}
+.weather-brief-current p{color:var(--sand);font-size:.85rem;line-height:1.35;margin:0}
+.weather-brief-metrics{display:grid;gap:8px;margin:0}
+.weather-brief-metrics>div{background:var(--giro-navy-surface);border-radius:8px;padding:7px 10px}
+.weather-brief-metrics dt{color:var(--sand);font-size:.7rem}
+.weather-brief-metrics dd{font-size:.95rem;font-weight:750;margin:0;white-space:nowrap;font-variant-numeric:tabular-nums}
+.weather-brief-foot{margin-top:10px}
+.weather-brief .weather-brief-foot .weather-locate{min-height:44px;margin:0;padding:7px 12px;background:var(--giro-navy-surface);border:1px solid #ffffff26;border-radius:8px;color:var(--white);text-decoration:none}
+.weather-brief .weather-brief-foot .weather-locate:hover{border-color:#ffb495}
+.weather-brief .weather-brief-foot>a{color:var(--sand);font-size:.7rem}
+.weather-brief .weather-location-help:not(:empty){margin-top:7px}
+.weather-brief .weather-location-help:empty{display:none}
 
 @media(max-width:760px){
  body:not(.admin-body) .site-header .nav-inner{min-height:48px;display:block;padding-inline:0}
@@ -111,7 +126,7 @@ body:not(.admin-body) .site-header .main-nav{position:sticky;top:0;z-index:40;--
  body:not(.admin-body) .site-header #nav-links .nav-more{display:none!important}
 }
 
-.home-editorial .news-grid{grid-template-columns:minmax(0,1.4fr) repeat(3,minmax(0,1fr))}.home-editorial .editorial-lead h3{font-size:1.22em}.home-main .original-city-pills a{align-self:center;color:var(--white);font-size:.75rem;text-decoration:underline;margin-left:auto}.home-city-directory-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px 22px;list-style:none;padding:0;margin:18px 0 30px}.home-city-directory-list li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;padding:8px 0;border-bottom:1px solid var(--line)}.home-city-directory-list span{font-size:.72rem;color:var(--muted)}.home-main .ad-slot.ad-sidebar{margin:14px 0 0}.home-main .ad-slot.ad-sidebar img{width:100%;height:auto}.home-main .original-feed-columns>.original-sidebar:has(.ad-sidebar) .weather-brief{margin-top:12px}@media(max-width:900px){.home-editorial .news-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:560px){.home-main .news-grid[data-portal-feed],.home-editorial .news-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:17px 11px}.home-main .news-grid .news-card h3{font-size:1.05rem}.home-editorial .editorial-lead{grid-column:1/-1}}
+.home-editorial .news-grid{grid-template-columns:minmax(0,1.4fr) repeat(3,minmax(0,1fr))}.home-editorial .editorial-lead h3{font-size:1.22em}.home-main .original-city-pills a{align-self:center;color:var(--white);font-size:.75rem;text-decoration:underline;margin-left:auto}.home-city-directory-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px 22px;list-style:none;padding:0;margin:18px 0 30px}.home-city-directory-list li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;padding:8px 0;border-bottom:1px solid var(--line)}.home-city-directory-list span{font-size:.72rem;color:var(--muted)}.home-main .ad-slot.ad-sidebar{margin:14px 0 0}.home-main .ad-slot.ad-sidebar img{width:100%;height:auto}@media(max-width:900px){.home-editorial .news-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:560px){.home-main .news-grid[data-portal-feed],.home-editorial .news-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:17px 11px}.home-main .news-grid .news-card h3{font-size:1.05rem}.home-editorial .editorial-lead{grid-column:1/-1}}
 
 .home-main .home-editorial .section-heading>a{border:0;white-space:nowrap}
 .home-main .home-editorial .section-heading>a::after{content:none}
@@ -135,5 +150,6 @@ body:not(.admin-body) .site-header .main-nav{position:sticky;top:0;z-index:40;--
 .giro-header-search button:focus-visible{outline-offset:-3px}
 
 body:not(.admin-body) .site-header .main-nav #nav-links>a{min-height:var(--header-nav-height)}
+.home-main>.edition-line{padding-bottom:0}.home-main>.breaking{margin-block:clamp(12px,1.1vw,18px)}
 .home-latest-strip strong{color:var(--navy)}
-@media(max-width:760px){body:not(.admin-body) .site-header .main-nav{--header-nav-height:48px}}
+@media(max-width:760px){html{--header-nav-height:48px}}

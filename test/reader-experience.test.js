@@ -103,3 +103,15 @@ test('home prioriza Tocantins, expira destaque manual e Plantão e não repete c
  assert.equal(homePublication(fresh.published_at,now),'10:00');assert.equal(homePublication(old.published_at,now),'30/11/2026');
  assert.deepEqual(tocantinsCityRank([{city:'São Paulo',total:100},{city:'Gurupi',total:4},{city:'Palmas',total:20}]).slice(0,2).map(x=>x.name),['Palmas','Gurupi']);
 });
+
+test('home completa os dois blocos de editoria sem repetir notícias do último giro',async()=>{
+ const {originalHomeSections}=await import('../src/reader-experience.js');
+ const categories=['cidades','cidades','cidades','cidades','cidades','cultura-e-turismo','economia-e-agro','cultura-e-turismo','economia-e-agro','cidades','cidades','cidades','cidades','cultura-e-turismo','economia-e-agro','cidades','cidades','cidades','cidades','cultura-e-turismo','economia-e-agro'];
+ const articles=categories.map((category,index)=>({id:index+1,category,city:'Palmas'}));
+ const model=originalHomeSections(articles,new Set(),articles);
+ assert.equal(model.latest.length,8);
+ assert.deepEqual(model.editorials.find(section=>section.key==='cultura-e-turismo').stories.map(item=>item.id),[8,14,20]);
+ assert.deepEqual(model.editorials.find(section=>section.key==='economia-e-agro').stories.map(item=>item.id),[9,15,21]);
+ const ids=[model.hero,...model.sidebarStories,...model.latest,...model.mostRead,...model.editorials.flatMap(section=>section.stories),...model.regionalStories].map(item=>item.id);
+ assert.equal(new Set(ids).size,ids.length);
+});

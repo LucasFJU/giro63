@@ -97,12 +97,25 @@ export function originalHomeSections(all,stateTags,ranking,cityCounts=[],now=Dat
  const urgent=take(local.filter(a=>a.urgent&&recent(a,12)),1)[0];
  const pinned=local.filter(a=>Number(a.featured)>0&&recent(a,24)).sort((a,b)=>Number(a.featured)-Number(b.featured));
  const hero=take([...pinned.filter(a=>Number(a.featured)===1),...local],1)[0];
- const sidebarStories=take([...pinned,...local],4),latest=take(local,8);
+ const sidebarStories=take([...pinned,...local],4);
+ const latestLimit=8;
+ const latestCandidates=local.filter(item=>!displayedIds.has(String(item.id))).slice(0,latestLimit);
+ const latestIds=new Set(latestCandidates.map(item=>String(item.id)));
+ const pairedEditorials=new Map(['cultura-e-turismo','economia-e-agro'].map(key=>{
+  const candidates=local.filter(item=>item.category===key);
+  // Prefer articles outside the latest grid, then reserve its oldest candidates if needed.
+  const outsideLatest=candidates.filter(item=>!latestIds.has(String(item.id)));
+  const insideLatest=candidates.filter(item=>latestIds.has(String(item.id))).reverse();
+  const reserved=take([...outsideLatest,...insideLatest],3);
+  const reservedIds=new Set(reserved.map(item=>String(item.id)));
+  return [key,candidates.filter(item=>reservedIds.has(String(item.id)))];
+ }));
+ const latest=take(local,latestLimit);
  const localIds=new Set(local.map(a=>String(a.id)));
  const mostRead=take(ranking.filter(a=>localIds.has(String(a.id))||regional(a)),5);
  const closest=take(local.filter(a=>tocantinsBySlug.has(slugify(a.city||''))),3);
  const editorials=['politica','cidades','seguranca','economia-e-agro','saude','cultura-e-turismo','brasil']
-  .map(key=>({key,stories:take(key==='brasil'?national:local.filter(a=>a.category===key),4)}))
+  .map(key=>({key,stories:pairedEditorials.get(key)??take(key==='brasil'?national:local.filter(a=>a.category===key),4)}))
   .filter(section=>section.stories.length);
  const regionalStories=[...closest,...local.filter(a=>!displayedIds.has(String(a.id))&&tocantinsBySlug.has(slugify(a.city||''))).slice(0,45)];
  const rankedCities=tocantinsCityRank(cityCounts);
