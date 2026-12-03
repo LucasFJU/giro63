@@ -125,4 +125,9 @@ body:not(.admin-body) .site-header .main-nav{position:sticky;top:0;z-index:40;tr
 @media(max-width:760px){.home-main .home-editorial-pair{grid-template-columns:minmax(0,1fr);gap:22px;margin-block:30px}.home-main .home-editorial-pair .digest-story{padding:12px 0;min-height:0;gap:12px}.home-main .home-editorial-pair .digest-story h3{font-size:1rem}}
 @media(prefers-reduced-motion:reduce){.home-main .home-editorial-pair .digest-story img{transition:none}}
 
-.giro-header-search input:focus{outline:none}.giro-header-search:focus-within{background:var(--giro-navy-surface)}
+.giro-header-search{--search-fill:var(--navy);background:var(--search-fill);overflow:hidden}
+.giro-header-search:focus-within{--search-fill:var(--giro-navy-surface)}
+.giro-header-search input{appearance:none;border-radius:0;background:var(--search-fill);color:var(--white);caret-color:var(--white)}
+.giro-header-search input:focus{outline:none}
+.giro-header-search input:is(:autofill,:-webkit-autofill){-webkit-text-fill-color:var(--white);box-shadow:0 0 0 1000px var(--search-fill) inset}
+.giro-header-search button:focus-visible{outline-offset:-3px}

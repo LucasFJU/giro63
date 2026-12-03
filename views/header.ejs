@@ -29,7 +29,7 @@
 <div class="site-header" id="site-header">
 <% if(!path.startsWith('/admin')){ %>
 <header class="giro-masthead"><div class="container giro-masthead-inner">
- <form action="/busca" role="search" class="giro-header-search"><label class="sr-only" for="giro-header-query">Buscar notícias</label><button type="submit" aria-label="Buscar"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg></button><input id="giro-header-query" type="search" name="q" placeholder="Buscar notícias no Tocantins…" maxlength="100" required></form>
+ <form action="/busca" role="search" class="giro-header-search" autocomplete="off"><label class="sr-only" for="giro-header-query">Buscar notícias</label><button type="submit" aria-label="Buscar"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg></button><input id="giro-header-query" type="search" name="q" autocomplete="off" enterkeyhint="search" placeholder="Buscar notícias no Tocantins…" maxlength="100" required></form>
  <a class="giro-header-brand" href="/" aria-label="<%= settings.name %> — página inicial"><% if(settings.name==='Giro63'){ %><img src="/images/giro63-card-story.svg" width="172" height="37" alt="Giro63"><% }else{ %><strong><%= settings.name %></strong><% } %></a>
  <a class="giro-header-cta" href="/pagina/anuncie">Anuncie no Giro63</a>
 </div></header>
