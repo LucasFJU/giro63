@@ -12,9 +12,7 @@
       <div>
         <h2>Editorias</h2>
         <a href="/ultimas">Últimas notícias</a>
-        <a href="/editoria/cidades">Cidades</a>
-        <a href="/editoria/politica">Política</a>
-        <a href="/editoria/cultura-e-turismo">Cultura e Turismo</a>
+        <% navCategories.forEach(([slug,name])=>{ %><a href="/editoria/<%= slug %>"><%= name %></a><% }) %>
       </div>
       <div>
         <h2>Institucional</h2>

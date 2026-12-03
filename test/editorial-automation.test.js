@@ -171,7 +171,7 @@ test('foto creditada sem licença permite conferência posterior, restrição ex
 test('publicação com foto pendente não inventa licença e mantém bloqueio factual',async()=>{
  const {imageEligible,splitIssues}=await import('../src/publication-policy.js');
  const a={cover:'/uploads/photo.webp',credit:'Autor / Fonte',cover_alt:'Descrição',photo_photographer:'Autor',photo_source:'Fonte',photo_source_url:'https://g1.globo.com/to/tocantins/noticia/foto.ghtml',photo_license:''};
- assert.equal(imageEligible(a,a.cover),false);assert.equal(imageEligible(a,a.cover,true),true);assert.equal(imageEligible({...a,credit:''},a.cover,true),false);assert.equal(imageEligible(a,'/uploads/other.webp',true),false);
+ assert.equal(imageEligible(a,a.cover),true);assert.equal(imageEligible({...a,credit:''},a.cover),false);assert.equal(imageEligible(a,'/uploads/other.webp'),false);
  assert.deepEqual(splitIssues(['PHOTO_REVIEW','UNCONFIRMED_NUMBER']),{blockers:['UNCONFIRMED_NUMBER'],pending:['PHOTO_REVIEW']});
 });
 

@@ -17,7 +17,7 @@ test('recorte usa orientação e ponto escolhido e produz 1200 × 630 para compa
  const original=await sharp({create:{width:2400,height:630,channels:3,background:'white'}}).composite([{input:red,left:0,top:0},{input:blue,left:1200,top:0}]).png().toBuffer();
  const left=await cropImage(original,1200,630,0,50),right=await cropImage(original,1200,630,100,50);assert.equal((await sharp(left).metadata()).width,1200);assert.equal((await sharp(right).metadata()).height,630);const l=await sharp(left).resize(1,1).raw().toBuffer(),r=await sharp(right).resize(1,1).raw().toBuffer();assert.ok(l[0]>200&&l[2]<40);assert.ok(r[2]>200&&r[0]<40);
 });
-test('editor aprova sugestão com direitos e contexto; autor, CSRF, falhas e origem cruzada são bloqueados',async()=>{
+test('editor aprova sugestão com confirmação de uso; autor, CSRF, falhas e origem cruzada são bloqueados',async()=>{
  const dir=mkdtempSync(path.join(os.tmpdir(),'giro63-images-')),bytes=await sharp({create:{width:800,height:600,channels:3,background:'#102a43'}}).png().toBuffer();let fail=false;
  const app=await createApp({dataDir:dir,uploadDir:path.join(dir,'uploads'),suggestedImageReader:async()=>{if(fail)throw Error('A sugestão não contém uma imagem JPG válida.');return bytes;},discoverArticleImage:async()=>candidate}),db=app.locals.db;const server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s));});
  const csrf=r=>/name="_csrf" value="([^"]+)"/.exec(r.text)?.[1];
@@ -30,11 +30,11 @@ test('editor aprova sugestão com direitos e contexto; autor, CSRF, falhas e ori
   let form=await editor.get('/admin/noticias/'+id).expect(200);assert.match(form.text,/WhatsApp · 1200/);await editor.post('/admin/noticias/'+id).type('form').send(values).expect(403);
   await author.post('/admin/noticias/'+id).type('form').send({...values,_csrf:csrf(await author.get('/admin/noticias/'+id))}).expect(403);
   await editor.post('/admin/noticias/'+id).type('form').send({...values,_csrf:csrf(form)}).expect(400);assert.equal(db.prepare('SELECT cover FROM articles WHERE id=?').get(id).cover,'/images/cerrado.jpg');
-  const approved={...values,image_rights_confirmed:'on',image_context_confirmed:'on'};
+  const approved={...values,image_rights_confirmed:'on'};
   await editor.post('/admin/noticias/'+id).type('form').send({...approved,image_suggestion:'outro-artigo',_csrf:csrf(await editor.get('/admin/noticias/'+id))}).expect(400);
   fail=true;await editor.post('/admin/noticias/'+id).type('form').send({...approved,_csrf:csrf(await editor.get('/admin/noticias/'+id))}).expect(400);assert.equal(db.prepare('SELECT status FROM article_image_suggestions').get().status,'pending');fail=false;
   await editor.post('/admin/noticias/'+id).type('form').send({...approved,_csrf:csrf(await editor.get('/admin/noticias/'+id))}).expect(302);
-  const saved=db.prepare('SELECT * FROM articles WHERE id=?').get(id);assert.notEqual(saved.cover,'/images/cerrado.jpg');assert.equal(saved.photo_caption,'Legenda verificada');assert.equal(saved.photo_x,25);assert.equal(saved.credit,'Fotógrafa / Agência Brasil');assert.equal(db.prepare('SELECT status FROM article_image_suggestions').get().status,'approved');assert.equal((await sharp(readFileSync(path.join(dir,'uploads',saved.photo_share.replace('/uploads/','')))).metadata()).width,1200);
+  const saved=db.prepare('SELECT * FROM articles WHERE id=?').get(id);assert.notEqual(saved.cover,'/images/cerrado.jpg');assert.equal(saved.photo_caption,'Legenda verificada');assert.equal(saved.photo_x,25);assert.equal(saved.credit,'Crédito anterior');assert.equal(db.prepare('SELECT status FROM article_image_suggestions').get().status,'approved');assert.equal((await sharp(readFileSync(path.join(dir,'uploads',saved.photo_share.replace('/uploads/','')))).metadata()).width,1200);
   await editor.post('/admin/noticias/'+id).type('form').send({...approved,image_suggestion:'',action:'published',_csrf:csrf(await editor.get('/admin/noticias/'+id))}).expect(302);const published=await request(server).get('/noticia/imagem').expect(200);assert.ok(published.text.includes(saved.photo_share));assert.match(published.text,/Legenda verificada/);assert.match(published.text,/og:image:height" content="630/);
  }finally{await new Promise(resolve=>server.close(resolve));db.close();rmSync(dir,{recursive:true,force:true});}
 });

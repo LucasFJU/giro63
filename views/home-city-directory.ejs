@@ -1,0 +1,5 @@
+<%- include('header') %><main id="main" class="container listing-main home-city-directory">
+<div class="section-heading"><h1>Municípios do Tocantins</h1></div>
+<section aria-label="Municípios com cobertura"><ul class="home-city-directory-list"><% citiesRanked.filter(city=>city.total>0).forEach(city=>{ %><li><a href="/cidade/<%= city.slug %>"><%= city.name %></a><span><%= city.total %> <%= city.total===1?'matéria':'matérias' %></span></li><% }) %></ul></section>
+<% if(citiesRanked.some(city=>!city.total)){ %><section aria-label="Demais municípios"><h2>Demais municípios</h2><ul class="home-city-directory-list"><% citiesRanked.filter(city=>!city.total).forEach(city=>{ %><li><%= city.name %></li><% }) %></ul></section><% } %>
+</main><%- include('footer') %>

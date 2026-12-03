@@ -12,7 +12,7 @@ import { openPostgres, transaction } from './postgres.js';
 import { cloudMedia } from './cloud-media.js';
 import {photoValues,photoFields,cropImage,discoverImage,addImageSuggestion,readSuggestedImage,checkImageApproval} from './article-images.js';
 import express from 'express';
-import { popularArticles,recordArticleRead,publicCities,homepageSections,readingMinutes,shortPublication } from './reader-experience.js';
+import { popularArticles,recordArticleRead,publicCities,originalHomeSections,tocantinsCityRank,readingMinutes,shortPublication } from './reader-experience.js';
 import { editorialMedia } from './editorial-media.js';
 import { mountAdvertising } from './advertising.js';
 import session from 'express-session';
@@ -63,7 +63,7 @@ export async function createApp({dataDir=process.env.GIRO63_DATA_DIR||path.join(
     res.locals.path=req.path;res.locals.flash=req.session.flash||'';delete req.session.flash;
     res.locals.title='Notícias do Tocantins';res.locals.description='Giro63: notícias, cidades, cultura e perspectivas do Tocantins.';
     res.locals.articleTags=[];res.locals.imageSuggestions=[];res.locals.allTags=await db.prepare('SELECT * FROM tags ORDER BY name').all();res.locals.tagFilter=String(req.query.tag||'');res.locals.metadata=null;res.locals.ads=[];
-    res.locals.editorialImage=media.get;res.locals.readingMinutes=readingMinutes;res.locals.shortPublication=shortPublication;res.locals.mostRead=(await popularArticles(db));
+    res.locals.editorialImage=media.get;res.locals.readingMinutes=readingMinutes;res.locals.shortPublication=shortPublication;res.locals.mostRead=(await popularArticles(db,Date.now(),req.path==='/'?40:5));
     next();
   });
   app.use(csrf);
@@ -75,7 +75,22 @@ export async function createApp({dataDir=process.env.GIRO63_DATA_DIR||path.join(
   app.use('/admin/publicidade',requireUser);
   (await mountAdvertising(app,{db,editor,checkCsrf,upload,saveImage,flash}));
   const publicArticles=async ()=>(await db.prepare("SELECT * FROM articles WHERE status='published' ORDER BY published_at DESC,id DESC").all());
-  app.get('/',async (req,res)=>res.render('home',homepageSections((await publicArticles()))));
+  const cityVolumes=()=>db.prepare("SELECT city,COUNT(*) AS total FROM articles WHERE status='published' AND COALESCE(archived_at,'')='' AND COALESCE(deleted_at,'')='' AND TRIM(city)<>'' GROUP BY city").all();
+  app.get('/cidades',async(req,res)=>res.render('home-city-directory',{title:'Municípios do Tocantins',citiesRanked:tocantinsCityRank(await cityVolumes())}));
+  app.get('/',async (req,res)=>{
+    const articles=await db.prepare(`WITH ranked AS (
+      SELECT id,slug,title,summary,category,city,byline,cover,cover_alt,photo_cover,photo_thumb,featured,urgent,demo,published_at,
+        ROW_NUMBER() OVER (ORDER BY published_at DESC,id DESC) AS recent,
+        ROW_NUMBER() OVER (PARTITION BY category ORDER BY published_at DESC,id DESC) AS in_category
+      FROM articles WHERE status='published' AND COALESCE(archived_at,'')='' AND COALESCE(deleted_at,'')=''
+    )
+    SELECT ranked.*,EXISTS (SELECT 1 FROM article_tags t WHERE t.article_id=ranked.id AND t.tag_slug='tocantins') AS is_regional,
+      EXISTS (SELECT 1 FROM automation_items i JOIN automation_sources src ON src.id=i.source_id WHERE i.article_id=ranked.id AND src.region='regional') AS local_source
+    FROM ranked WHERE recent<=140 OR in_category<=32 OR featured>0
+    ORDER BY published_at DESC,id DESC`).all();
+    const tagged=new Set(articles.filter(a=>a.is_regional||(!a.city&&a.local_source)).map(a=>String(a.id)));
+    res.render('home',originalHomeSections(articles,tagged,res.locals.mostRead,await cityVolumes()));
+  });
   async function listing(req,res,{heading,where='1=1',params=[],intro=''}) {
     let page=Math.max(1,Math.min(100000,Number.parseInt(req.query.page)||1));const pageSize=12;
     const total=(await db.prepare(`SELECT count(*) AS n FROM articles WHERE status='published' AND (${where})`).get(...params)).n;

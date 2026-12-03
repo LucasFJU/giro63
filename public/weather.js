@@ -12,16 +12,17 @@
    const response=await fetch(coordinates?'/api/tempo/localizacao':'/api/tempo?cidade='+encodeURIComponent(select.value),coordinates?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(coordinates),signal:current.signal}:{signal:current.signal});if(!response.ok)throw Error();const value=await response.json();if(controller!==current)return;
 
    if(coordinates){locationStatus.textContent='Previsão para '+value.name+' · localização aproximada';}
+   const city=widget.querySelector('[data-weather-city-name]');if(city)city.textContent=value.name||select.options[select.selectedIndex]?.text||'';
    widget.querySelector('[data-weather-condition]').textContent=value.condition;
    widget.querySelector('[data-weather-temp]').textContent=value.temperature+' °C';
    widget.querySelector('[data-weather-range]').textContent=value.minimum+'° / '+value.maximum+'°';
    widget.querySelector('[data-weather-rain]').textContent=value.rain+'%';
-   widget.querySelector('[data-weather-updated]').textContent='Atualizado em '+new Intl.DateTimeFormat('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'}).format(new Date(value.updatedAt));
+   widget.querySelector('[data-weather-updated]').textContent='Atualizado em '+new Intl.DateTimeFormat('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'}).format(new Date(value.updatedAt))+' · Horário de Brasília (TO)';
    status.hidden=true;data.hidden=false;
   }catch(error){if(error.name!=='AbortError'&&controller===current){status.textContent='Previsão indisponível no momento. Tente novamente mais tarde.';if(coordinates){locationStatus.textContent='Não foi possível consultar sua região. Mantida a cidade selecionada.';load();}}}
   finally{if(controller===current)widget.removeAttribute('aria-busy');}
  }
- select.addEventListener('change',()=>{locationAttempt++;locate.disabled=false;locationStatus.textContent='A localização é usada somente com sua permissão.';try{localStorage.setItem('giro63.weather-city',select.value);}catch{}load();});
+ select.addEventListener('change',()=>{locationAttempt++;locate.disabled=false;locationStatus.textContent=widget.classList?.contains('weather-brief')?'':'A localização é usada somente com sua permissão.';try{localStorage.setItem('giro63.weather-city',select.value);}catch{}load();});
 
  locate.addEventListener('click',()=>{
   if(!navigator.geolocation){locationStatus.textContent='Seu navegador não oferece localização. Escolha uma cidade.';return;}

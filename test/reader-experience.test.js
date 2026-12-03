@@ -89,3 +89,17 @@ test('miniaturas: dimensões, arquivo original intacto, caminhos seguros e entre
   assert.equal(media.get('/uploads/../package.json').src,'/images/cerrado.jpg');assert.equal(media.get('/images/inexistente.jpg').src,'/images/cerrado.jpg');
   const app=(await createApp({dataDir:dir,uploadDir:uploads,seed:false}));try{const url=data.srcset.split(' ')[0];await request(app).get(url).expect(200).expect('Content-Type',/image\/webp/);}finally{app.locals.db.close();(await cleanup(dir));}
 });
+
+
+test('home prioriza Tocantins, expira destaque manual e Plantão e não repete cards',async()=>{
+ const {originalHomeSections,homePublication,tocantinsCityRank}=await import('../src/reader-experience.js');
+ const now=Date.parse('2026-12-03T15:00:00Z'), make=(id,city,hours,extra={})=>({id,city,category:'cidades',published_at:new Date(now-hours*3600000).toISOString(),...extra});
+ const national=make(1,'São Paulo',1,{urgent:1,featured:1}),old=make(2,'Palmas',72,{featured:1,urgent:1}),fresh=make(3,'Gurupi',2),urgent=make(4,'Palmas',3,{urgent:1});
+ const regional=Array.from({length:26},(_,i)=>make(i+5,i%2?'Palmas':'Araguaína',4+i,{category:['politica','cidades','seguranca','economia-e-agro','saude','cultura-e-turismo'][i%6]}));
+ const all=[national,fresh,urgent,...regional,old];const model=originalHomeSections(all,new Set(),all,[],now);
+ assert.equal(model.hero.id,3);assert.equal(model.urgent.id,4);assert.equal(model.sidebarStories.length,4);assert.equal(model.latest.length,8);
+ assert.deepEqual(model.editorials.find(x=>x.key==='brasil').stories.map(x=>x.id),[1]);
+ const ids=[model.urgent,model.hero,...model.sidebarStories,...model.latest,...model.mostRead,...model.editorials.flatMap(x=>x.stories),...model.regionalStories].map(x=>x.id);assert.equal(new Set(ids).size,ids.length);
+ assert.equal(homePublication(fresh.published_at,now),'10:00');assert.equal(homePublication(old.published_at,now),'30/11/2026');
+ assert.deepEqual(tocantinsCityRank([{city:'São Paulo',total:100},{city:'Gurupi',total:4},{city:'Palmas',total:20}]).slice(0,2).map(x=>x.name),['Palmas','Gurupi']);
+});

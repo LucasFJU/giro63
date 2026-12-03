@@ -1,0 +1,13 @@
+<section class="weather weather-brief" id="weather-widget" aria-labelledby="weather-title">
+ <div class="weather-brief-head"><h2 id="weather-title">Previsão do tempo</h2><span>Horário de Brasília (TO)</span></div>
+ <% const weatherCities=[['palmas','Palmas'],['araguaina','Araguaína'],['gurupi','Gurupi'],['porto-nacional','Porto Nacional'],['paraiso-do-tocantins','Paraíso'],['mateiros','Jalapão']]; %>
+ <details class="weather-other-cities"><summary>Mais cidades</summary><select id="weather-city" aria-label="Cidade da previsão"><% weatherCities.forEach(([key,label])=>{ %><option value="<%= key %>"><%= label %></option><% }) %><option value="dianopolis">Dianópolis</option><option value="tocantinopolis">Tocantinópolis</option></select></details>
+ <div class="original-weather-pills" role="group" aria-label="Cidades para previsão"><% weatherCities.forEach(([key,label])=>{ %><button type="button" data-quick-weather="<%= key %>" aria-pressed="<%= key==='palmas' %>"><%= label %></button><% }) %></div>
+ <div class="weather-status" role="status" data-weather-status>Consultando a previsão…</div>
+ <div class="weather-brief-reading" data-weather-data hidden>
+  <div><span class="weather-brief-city" data-weather-city-name>Palmas</span><strong data-weather-temp></strong><p data-weather-condition></p></div>
+  <div><strong>Chuva: <span data-weather-rain></span></strong><span data-weather-range></span></div>
+ </div>
+ <div class="weather-brief-foot"><button type="button" class="weather-locate" data-weather-locate>Usar minha localização</button><a href="https://www.weatherapi.com/" target="_blank" rel="noopener noreferrer">WeatherAPI.com</a></div>
+ <p class="weather-location-help" data-weather-location-status role="status"></p><small class="sr-only" data-weather-updated></small>
+</section>
