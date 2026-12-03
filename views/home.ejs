@@ -2,7 +2,7 @@
 <main id="main" class="container home-main">
  <div class="edition-line"><span><span class="live-dot"></span> CONEXÃO TOCANTINS</span><span class="edition-date"><%= today %></span><% if(all.some(item=>item.demo)){ %><span class="demo-edition">EDIÇÃO DEMONSTRATIVA</span><% } %></div>
  <h1 class="sr-only">Giro63 — notícias do Tocantins</h1>
- <% if(urgent){ %><div class="breaking" data-portal-article="<%= urgent.id %>"><strong>PLANTÃO</strong><a href="/noticia/<%= urgent.slug %>"><%= urgent.title %></a></div><% } %>
+ <% if(urgent){ %><div class="breaking" data-portal-article="<%= urgent.id %>"><strong>PLANTÃO</strong><a href="/noticia/<%= urgent.slug %>"><%= urgent.title %></a></div><% }else{ %><div class="breaking home-latest-strip"><strong>ÚLTIMAS</strong><a href="/ultimas">Acompanhe as notícias mais recentes do Tocantins</a></div><% } %>
  <% if(hero){const cover=editorialImage(hero.photo_cover||hero.cover); %>
  <section class="lead-grid" aria-label="Principais notícias">
   <article class="lead-story featured-story" data-portal-article="<%= hero.id %>"><a href="/noticia/<%= hero.slug %>" class="featured-link">

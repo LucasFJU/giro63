@@ -2,7 +2,7 @@
 
 html{scroll-behavior:smooth;scroll-padding-top:76px}
 body:not(.admin-body) .site-header{display:contents}
-body:not(.admin-body) .site-header .main-nav{position:sticky;top:0;z-index:40;transform:none!important;opacity:1!important;visibility:visible!important;transition:box-shadow .2s}
+body:not(.admin-body) .site-header .main-nav{position:sticky;top:0;z-index:40;--header-nav-height:46px;transform:none!important;opacity:1!important;visibility:visible!important;transition:box-shadow .2s}
 .site-header .main-nav.editorias-scrolled{box-shadow:0 3px 12px #102a4329}
 .original-feed-columns{display:grid;grid-template-columns:minmax(0,2fr) minmax(245px,1fr);align-items:start;gap:28px;margin-top:30px}
 .original-feed-columns>.news-section{margin-top:0}
@@ -103,10 +103,10 @@ body:not(.admin-body) .site-header .main-nav{position:sticky;top:0;z-index:40;tr
 
 
 @media(max-width:760px){
- body:not(.admin-body) .site-header .nav-inner{min-height:44px;display:block;padding-inline:0}
+ body:not(.admin-body) .site-header .nav-inner{min-height:48px;display:block;padding-inline:0}
  body:not(.admin-body) .site-header #nav-links{display:flex!important;flex-direction:row;align-items:center;flex-wrap:nowrap;justify-content:flex-start;gap:0;width:100%;max-height:none;padding:0 12px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;scroll-padding-inline:14px}
  body:not(.admin-body) .site-header #nav-links::-webkit-scrollbar{display:none}
- body:not(.admin-body) .site-header #nav-links>a{position:relative;min-height:44px;padding:0 11px;border:0;border-radius:0;font-size:.74rem}
+ body:not(.admin-body) .site-header #nav-links>a{position:relative;min-height:48px;padding:0 11px;border:0;border-radius:0;font-size:.74rem}
  body:not(.admin-body) .site-header #nav-links>a.active:after{display:block}
  body:not(.admin-body) .site-header #nav-links .nav-more{display:none!important}
 }
@@ -133,3 +133,7 @@ body:not(.admin-body) .site-header .main-nav{position:sticky;top:0;z-index:40;tr
 .giro-header-search input:focus{outline:none}
 .giro-header-search input:is(:autofill,:-webkit-autofill){-webkit-text-fill-color:var(--white);box-shadow:0 0 0 1000px var(--search-fill) inset}
 .giro-header-search button:focus-visible{outline-offset:-3px}
+
+body:not(.admin-body) .site-header .main-nav #nav-links>a{min-height:var(--header-nav-height)}
+.home-latest-strip strong{color:var(--navy)}
+@media(max-width:760px){body:not(.admin-body) .site-header .main-nav{--header-nav-height:48px}}
