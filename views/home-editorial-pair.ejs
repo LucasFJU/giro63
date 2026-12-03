@@ -1,0 +1,11 @@
+<section class="editoria-digest home-editorial-pair" aria-label="Cultura e Turismo e Economia e Agro">
+ <% sections.forEach(({key,stories})=>{ %><section class="digest-column" data-editorial-section="<%= key %>">
+  <div class="digest-heading"><h2><%= categoryName(key) %></h2><a href="/editoria/<%= key %>">Ver todas</a></div>
+  <% stories.forEach(item=>{const photo=editorialImage(item.photo_thumb||item.cover); %>
+   <article class="digest-story portal-click-card" data-portal-article="<%= item.id %>">
+    <a href="/noticia/<%= item.slug %>" tabindex="-1" aria-hidden="true"><img src="<%= photo.src %>" srcset="<%= photo.srcset %>" sizes="(max-width:600px) 96px,135px" width="135" height="112" alt="<%= homePhotoAlt(item) %>" loading="lazy"></a>
+    <div><% if(item.city){ %><span class="tiny-label"><%= item.city %></span><% } %><h3><a href="/noticia/<%= item.slug %>"><%= item.title %></a></h3><time class="sr-only" datetime="<%= item.published_at %>"><%= homePublication(item.published_at) %></time></div>
+   </article>
+  <% }); %>
+ </section><% }); %>
+</section>

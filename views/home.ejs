@@ -21,11 +21,14 @@
   <section class="news-section" aria-labelledby="latest-giro"><div class="section-heading"><div><span class="tiny-label">NO RITMO DO SEU DIA</span><h2 id="latest-giro">O último giro</h2></div><a class="underlined-link" href="/ultimas">Todas as notícias</a></div><div class="news-grid" data-portal-feed><% latest.forEach(item=>{ %><%- include('card',{item,portalCard:true,homeCard:true}) %><% }) %></div></section>
   <aside class="original-sidebar" aria-label="Mais lidas e previsão do tempo"><%- include('most-read',{trackHome:true}) %><%- include('weather-brief') %><%- include('ad',{position:'sidebar',allowPlaceholder:false}) %></aside>
  </div>
- <% editorials.forEach(({key,stories},index)=>{ %>
+ <% const pairedKeys=['cultura-e-turismo','economia-e-agro']; const paired=pairedKeys.map(key=>editorials.find(section=>section.key===key)).filter(Boolean); const sections=editorials.filter(section=>!pairedKeys.includes(section.key)); %>
+ <% sections.forEach(({key,stories},index)=>{ %>
   <% if(index===3){ %><%- include('ad',{position:'middle',allowPlaceholder:false}) %><% } %>
+  <% if(key==='brasil'&&paired.length){ %><%- include('home-editorial-pair',{sections:paired}) %><% } %>
   <section class="news-section home-editorial" data-editorial-section="<%= key %>"><div class="section-heading"><h2><%= categoryName(key) %></h2><a class="underlined-link" href="/editoria/<%= key %>">Ver todas</a></div>
   <div class="news-grid" data-count="<%= stories.length %>"><% stories.forEach((item,i)=>{ %><%- include('card',{item,portalCard:true,homeCard:true,editorialCard:true,editorialLead:i===0,homeCategory:key}) %><% }) %></div></section>
- <% }); if(editorials.length<=3){ %><%- include('ad',{position:'middle',allowPlaceholder:false}) %><% } %>
+ <% }); if(sections.length<=3){ %><%- include('ad',{position:'middle',allowPlaceholder:false}) %><% } %>
+ <% if(paired.length&&!sections.some(section=>section.key==='brasil')){ %><%- include('home-editorial-pair',{sections:paired}) %><% } %>
  <%- include('portal-city-filter') %>
  <% if(settings.instagram){ %><section class="social-banner"><span class="social-orbit" aria-hidden="true">◎</span><div><span class="tiny-label">A CONVERSA CONTINUA</span><h2>O giro também acontece no Instagram.</h2><p>Acompanhe as histórias do Tocantins.</p></div><a class="button button-light" href="<%= settings.instagram %>" target="_blank" rel="noopener noreferrer">Acompanhe o Giro63</a></section><% } %>
 </main><%- include('footer') %>
