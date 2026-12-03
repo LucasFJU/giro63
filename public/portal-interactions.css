@@ -73,7 +73,10 @@ body:not(.admin-body) .site-header .main-nav{position:sticky;top:0;z-index:40;tr
 #tocantins .regional-card-meta>span{color:var(--sand);letter-spacing:.015em}
 #tocantins .regional-card-meta time{white-space:nowrap}
 #tocantins .original-region-stories h3{font-size:.99rem;line-height:1.35}
-#tocantins .regional-card-link{padding-top:5px}
+#tocantins :is(.regional-card-link,.original-city-pills>a){display:inline-flex;align-items:center;min-height:40px;padding:6px 12px;border-radius:8px;background:var(--copper);color:var(--navy);font-weight:800;text-decoration:none}
+#tocantins .regional-card-link{align-self:flex-start}
+#tocantins :is(.regional-card-link,.original-city-pills>a):hover{text-decoration:underline}
+#tocantins :is(.regional-card-link,.original-city-pills>a):focus-visible{outline:2px solid var(--white);outline-offset:3px}
 @media(max-width:650px){#tocantins .regional-heading{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:760px){#tocantins .original-region-stories{grid-template-columns:minmax(0,1fr)}}
 
