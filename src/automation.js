@@ -9,12 +9,15 @@ import {assignTags} from './tags.js';
 import {fetchFeed,parseFeed,approvedUrl,isVideoEntry} from './feed-reader.js';
 import {generateNews} from './gemini-editor.js';
 import {discoverImage,addImageSuggestion,readSuggestedImage,automaticImageEligible,creditedImageEligible} from './article-images.js';
+const editorialClock = new Intl.DateTimeFormat('en-GB', {timeZone:'America/Sao_Paulo', hour:'2-digit', hourCycle:'h23'});
+export const editorialWindowOpen = now => Number(editorialClock.format(now)) >= 6;
+const automationSlot = now => new Date(Math.floor((now-3600000)/7200000)*7200000+3600000).toISOString();
 const hash=value=>createHash('sha256').update(value).digest('hex');
 const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export async function event(db,message,now=Date.now()){await db.prepare('INSERT INTO automation_events(id,created_at,message) VALUES(?,?,?)').run(randomUUID(),new Date(now).toISOString(),message.slice(0,500));}
 export async function reservePublication(db,regional,now=Date.now()){
   const day=dayInSaoPaulo(now);await db.prepare('INSERT INTO automation_daily(day) VALUES(?) ON CONFLICT DO NOTHING').run(day);
-  const result=await db.prepare('UPDATE automation_daily SET published=published+1,national=national+? WHERE day=? AND published<10 AND national+?<=3').run(regional?0:1,day,regional?0:1);return result.changes===1;
+  const result=await db.prepare('UPDATE automation_daily SET published=published+1,national=national+? WHERE day=? AND published<10 AND national+?<=3 AND published-national+?<=7').run(regional?0:1,day,regional?0:1,regional?1:0);return result.changes===1;
 }
 export async function ingest(db,source,entries,now=Date.now()){
   for(const entry of entries){
@@ -39,8 +42,10 @@ export async function selectAutomationItem(db,now=Date.now()){
   const daily=await db.prepare('SELECT * FROM automation_daily WHERE day=?').get(dayInSaoPaulo(now));
   if(Number(daily?.published||0)>=10||Number(daily?.calls||0)>=20)return null;
   const items=await db.prepare("SELECT i.*,s.name AS source_name,s.region FROM automation_items i JOIN automation_sources s ON s.id=i.source_id WHERE i.state IN ('queued','failed') AND i.article_id IS NULL AND i.attempts<2 AND s.active=1 AND s.approved=1").all();
-  const preferred=[3,7,9].includes(Number(daily?.published||0))?'national':'regional';
-  return items.filter(i=>automationPriority(i,now)!==null&&(i.region==='regional'||Number(daily?.national||0)<3)).sort((a,b)=>Number(b.region===preferred)-Number(a.region===preferred)||Date.parse(b.original_at)-Date.parse(a.original_at)||a.id.localeCompare(b.id))[0]||null;
+  const published = Number(daily?.published || 0);
+  const national = Number(daily?.national || 0);
+  const preferred = [3,7,9].includes(published) ? 'national' : 'regional';
+  return items.filter(i=>automationPriority(i,now)!==null&&(i.region==='regional' ? published-national<7 : national<3)).sort((a,b)=>Number(b.region===preferred)-Number(a.region===preferred)||Date.parse(b.original_at)-Date.parse(a.original_at)||a.id.localeCompare(b.id))[0]||null;
 }
 export async function trimAutomationQueue(db,now=Date.now()){
   return transaction(db,async()=>{
@@ -62,7 +67,7 @@ export async function trimAutomationQueue(db,now=Date.now()){
     }
   });
 }
-export async function runAutomation(db,{readFeed=fetchFeed,generate=generateNews,key=process.env.GEMINI_API_KEY,now=Date.now(),findImage=discoverImage,readImage=readSuggestedImage,storeImage=null,collect=true,collectOnly=false,scheduled=false}={}){
+export async function runAutomation(db,{readFeed=fetchFeed,generate=generateNews,key=process.env.GEMINI_API_KEY,now=Date.now(),findImage=discoverImage,readImage=readSuggestedImage,storeImage=null,collect=true,collectOnly=false,scheduled=false,recovery=false}={}){
   const settings=Object.fromEntries((await db.prepare("SELECT key,value FROM settings WHERE key IN ('automation_paused','automation_publish')").all()).map(x=>[x.key,x.value]));
   if(settings.automation_paused!=='0')return {message:'Automação pausada.',hasMore:false};if(!key)return {message:'Configure GEMINI_API_KEY na Vercel.',hasMore:false};
   const owner=randomUUID(),lease=await db.prepare('INSERT INTO automation_lock(id,owner,expires_at) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET owner=excluded.owner,expires_at=excluded.expires_at WHERE automation_lock.expires_at<?').run('runner',owner,now+120000,now);
@@ -70,12 +75,21 @@ export async function runAutomation(db,{readFeed=fetchFeed,generate=generateNews
   const deadline=Date.now()+45000;let processed=0;
   try{
     const sources=await db.prepare('SELECT * FROM automation_sources WHERE active=1 AND approved=1 ORDER BY region DESC,id').all();
-    const slot=new Date(Math.floor(now/7200000)*7200000).toISOString();
+    const slot=automationSlot(now);
     const complete='Coleta de fontes concluída.',prefix='Fonte coletada: ';
+    if(recovery){
+      const recent = await db.prepare("SELECT 1 FROM automation_events WHERE created_at>=? AND message=? LIMIT 1").get(new Date(now-7*60000).toISOString(),'GitHub Actions iniciou a coleta.');
+      if(recent)return {message:'GitHub Actions já iniciou esta rodada.',hasMore:false};
+      const attempted = await db.prepare("SELECT 1 FROM automation_events WHERE created_at>=? AND message=? LIMIT 1").get(new Date(now-9*60000).toISOString(),'Supabase iniciou a coleta de recuperação.');
+      if(attempted)collect=false;
+    }
+    if(collectOnly&&scheduled&&!recovery)await event(db,'GitHub Actions iniciou a coleta.',now);
     if(collect&&scheduled){
       const done=await db.prepare("SELECT 1 FROM automation_events WHERE created_at>=? AND message=? LIMIT 1").get(slot,complete);
-      if(done)return {message:'Coleta já concluída nesta janela de duas horas. Verificando a fila.',hasMore:true};
+      if(done&&collectOnly)return {message:'Coleta já concluída nesta janela de duas horas. Verificando a fila.',hasMore:true};
+      if(done)collect=false;
     }
+    if(recovery&&collect)await event(db,'Supabase iniciou a coleta de recuperação.',now);
     const scanned=new Set();
     if(collect&&scheduled){
       const previous=await db.prepare("SELECT message FROM automation_events WHERE created_at>=? AND message LIKE ?").all(slot,prefix+'%');
@@ -144,6 +158,7 @@ export async function runAutomation(db,{readFeed=fetchFeed,generate=generateNews
     }
     await trimAutomationQueue(db,now);
     const hasMore=!!(await selectAutomationItem(db,now));
+    if(recovery&&(collect||processed))await event(db,'Recuperação Supabase · fontes '+collected+'/'+sources.length+' · itens processados: '+processed,now);
     await event(db,'Execução concluída. Itens processados: '+processed,now);return {message:'Execução concluída.',processed,hasMore};
   }finally{await db.prepare('DELETE FROM automation_lock WHERE id=? AND owner=?').run('runner',owner);}
 }
@@ -218,6 +233,26 @@ export function mountAutomation(app,{db,requireUser,editor,checkCsrf,storeImage}
   });
   app.post('/admin/automacao/itens/:id/descartar',requireUser,editor,checkCsrf,async(req,res)=>{await db.prepare("UPDATE automation_items SET state='discarded',note='Descartado pela redação.' WHERE id=? AND state<>'published'").run(req.params.id);res.redirect('/admin/automacao');});
   app.post('/internal/automation/run',async(req,res)=>{
-    const expected=Buffer.from(process.env.AUTOMATION_SECRET||''),supplied=Buffer.from(String(req.get('authorization')||'').replace(/^Bearer /,''));const staticAuth=expected.length>=32&&expected.length===supplied.length&&timingSafeEqual(expected,supplied);if(!staticAuth&&!await authorizeWorkflow(db,supplied.toString()))return res.sendStatus(401);const result=await runAutomation(db,{storeImage,collect:req.query.collect!=='0',collectOnly:req.query.collect==='only',scheduled:req.query.scheduled==='1'});if(result.processed)app.locals.kickInstagram?.();res.set('Cache-Control','no-store').json(result);
+    const token = String(req.get('authorization') || '').replace(/^Bearer /,'');
+    const recovery = req.query.recovery === '1';
+    if(recovery){
+      if(db.dialect!=='postgres'||!/^[0-9a-f]{64}$/.test(token))return res.sendStatus(401);
+      const consumed = await db.prepare("DELETE FROM automation_lock WHERE id=? AND owner='supabase-cron' AND expires_at>?").run('supabase:'+hash(token),Date.now());
+      if(!consumed.changes)return res.sendStatus(401);
+    }else{
+      const expected = Buffer.from(process.env.AUTOMATION_SECRET || '');
+      const supplied = Buffer.from(token);
+      const staticAuth = expected.length>=32&&expected.length===supplied.length&&timingSafeEqual(expected,supplied);
+      if(!staticAuth&&!await authorizeWorkflow(db,token))return res.sendStatus(401);
+    }
+    res.set('Cache-Control','no-store');
+    if(recovery&&req.query.probe==='1')return res.json({recovery:'available'});
+    if(!editorialWindowOpen(Date.now()))return res.json({message:'A primeira rodada editorial começa às 6h de Brasília.',hasMore:false});
+    const result = await runAutomation(db,{
+      storeImage, collect:recovery||req.query.collect!=='0', collectOnly:!recovery&&req.query.collect==='only',
+      scheduled:recovery||req.query.scheduled==='1', recovery
+    });
+    if(result.processed)app.locals.kickInstagram?.();
+    return res.json(result);
   });
 }

@@ -9,7 +9,7 @@ import {initializeEditorial} from '../src/editorial-schema.js';
 import {assignTags,tagsFor} from '../src/tags.js';
 import {parseFeed,approvedUrl,publicAddress,isVideoEntry} from '../src/feed-reader.js';
 import {validateGenerated} from '../src/gemini-editor.js';
-import {ingest,runAutomation,reservePublication,trimAutomationQueue,automationPriority,selectAutomationItem} from '../src/automation.js';
+import {ingest,runAutomation,reservePublication,trimAutomationQueue,automationPriority,selectAutomationItem,editorialWindowOpen} from '../src/automation.js';
 import {automaticImageEligible,creditedImageEligible} from '../src/article-images.js';
 import {validWorkflow} from '../src/workflow-auth.js';
 import {createApp} from '../src/server.js';
@@ -146,7 +146,7 @@ test('reserva repõe vagas, não ressuscita descartados e sequência depende de 
  for(let i=0;i<30;i++)db.prepare('INSERT INTO automation_items(id,source_id,uid,url,title,summary,fingerprint,original_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)').run('r'+i,i<20?'g1-tocantins':'agencia-brasil','r'+i,'https://example.test/r'+i,'Título '+i,'Resumo','f'+i,new Date(now-i*1000).toISOString(),new Date(now).toISOString());
  await trimAutomationQueue(db,now);assert.equal(db.prepare("SELECT count(*) n FROM automation_items WHERE state='queued'").get().n,20);assert.equal(db.prepare("SELECT count(*) n FROM automation_items WHERE state='waiting'").get().n,10);
  const first=await selectAutomationItem(db,now);assert.equal(first.region,'regional');db.prepare("UPDATE automation_items SET state='review' WHERE id=?").run(first.id);await trimAutomationQueue(db,now);assert.equal(db.prepare("SELECT count(*) n FROM automation_items WHERE state='queued'").get().n,20);
- for(let n=0;n<10;n++){db.prepare('INSERT INTO automation_daily(day,published) VALUES(?,?) ON CONFLICT(day) DO UPDATE SET published=excluded.published').run('2026-11-09',n);assert.equal((await selectAutomationItem(db,now)).region,[3,7,9].includes(n)?'national':'regional');}
+ for(let n=0;n<10;n++){db.prepare('INSERT INTO automation_daily(day,published,national) VALUES(?,?,?) ON CONFLICT(day) DO UPDATE SET published=excluded.published,national=excluded.national').run('2026-11-09',n,[3,7,9].filter(slot=>slot<n).length);assert.equal((await selectAutomationItem(db,now)).region,[3,7,9].includes(n)?'national':'regional');}
  await trimAutomationQueue(db,now+24*3600000);assert.equal(db.prepare("SELECT count(*) n FROM automation_items WHERE state IN ('queued','waiting')").get().n,0);assert.equal(db.prepare("SELECT state FROM automation_items WHERE id=?").get(first.id).state,'review');
  }finally{db.close();rmSync(dir,{recursive:true,force:true});}
 });
@@ -186,4 +186,36 @@ test('bloqueadas permanecem em revisão e a quinta candidata publica sem ocupar 
  assert.match(db.prepare("SELECT blockers FROM automation_items WHERE id='0-substitute'").get().blockers,/IMAGE_PENDING/);assert.match(db.prepare("SELECT review_reasons FROM automation_items WHERE id='4-substitute'").get().review_reasons,/PHOTO_REVIEW/);
  const exhausted=await runAutomation(db,{...options,collect:false});assert.equal(exhausted.hasMore,false);assert.equal(generated,5);
  }finally{db.close();rmSync(dir,{recursive:true,force:true});}
+});
+
+test('janela editorial abre às 6h em São Paulo e reserva exatamente sete regionais e três nacionais',async()=>{
+  assert.equal(editorialWindowOpen(Date.parse('2026-12-04T08:59:59Z')),false);
+  const now=Date.parse('2026-12-04T09:00:00Z');
+  assert.equal(editorialWindowOpen(now),true);
+  const dir=temporary(),db=openDatabase(dir);
+  try{
+    await initializeEditorial(db);
+    for(let count=0;count<7;count++)assert.equal(await reservePublication(db,true,now),true);
+    assert.equal(await reservePublication(db,true,now),false);
+    for(let count=0;count<3;count++)assert.equal(await reservePublication(db,false,now),true);
+    assert.equal(await reservePublication(db,false,now),false);
+  }finally{db.close();rmSync(dir,{recursive:true,force:true});}
+});
+
+test('recuperação espera o GitHub, retoma a fila e não repete uma coleta concluída',async()=>{
+  const dir=temporary(),db=openDatabase(dir),now=Date.parse('2026-12-04T09:10:00Z');
+  try{
+    await initializeEditorial(db);
+    db.prepare("UPDATE settings SET value='0' WHERE key='automation_paused'").run();
+    db.prepare("UPDATE automation_sources SET active=1,approved=1 WHERE id='g1-tocantins'").run();
+    db.prepare('INSERT INTO automation_events(id,created_at,message) VALUES(?,?,?)').run('github',new Date(now-60000).toISOString(),'GitHub Actions iniciou a coleta.');
+    let reads=0;
+    const options={key:'test',scheduled:true,recovery:true,readFeed:async()=>{reads++;return '<rss><channel><item><title>antigo</title></item></channel></rss>';}};
+    assert.match((await runAutomation(db,{...options,now})).message,/GitHub Actions/);
+    assert.equal(reads,0);
+    await runAutomation(db,{...options,now:now+10*60000});
+    assert.equal(reads,1);
+    await runAutomation(db,{...options,now:now+20*60000});
+    assert.equal(reads,1);
+  }finally{db.close();rmSync(dir,{recursive:true,force:true});}
 });
