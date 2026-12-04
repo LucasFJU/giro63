@@ -8,6 +8,8 @@ sharp.cache({files:0});
 
 export function editorialMedia({publicDir,uploadDir}){
   const output=path.join(uploadDir,'editorial-variants');mkdirSync(output,{recursive:true});
+  const manifest=path.join(publicDir,'images','responsive','manifest.json');
+  const bundled=existsSync(manifest)?JSON.parse(readFileSync(manifest,'utf8')):{};
   function source(url){
     if(typeof url!=='string')return null;
     const base=url.startsWith('/uploads/')?uploadDir:url.startsWith('/images/')?path.join(publicDir,'images'):null;
@@ -18,6 +20,7 @@ export function editorialMedia({publicDir,uploadDir}){
     return {absolute,key,url};
   }
   function get(url){
+    if(Object.hasOwn(bundled,url))return bundled[url];
     const item=source(url)||source('/images/cerrado.jpg');if(!item)return {src:'/images/cerrado.jpg',srcset:''};
     const widths=[160,320,640,960,1600].filter(w=>existsSync(path.join(output,item.key+'-'+w+'.webp')));
     const metadata=path.join(output,item.key+'.json');let dimensions={};try{if(existsSync(metadata))dimensions=JSON.parse(readFileSync(metadata,'utf8'));}catch{}

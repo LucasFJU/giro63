@@ -7,7 +7,13 @@ export class SQLiteSessionStore extends session.Store {
   async get(sid,cb) { try { const row=(await this.db.prepare('SELECT data FROM sessions WHERE sid=? AND expires>?').get(sid,Date.now())); cb(null,row ? JSON.parse(row.data):null); } catch(e) {cb(e);} }
   async set(sid,data,cb=()=>{}) { try { (await this.db.prepare('DELETE FROM sessions WHERE expires<?').run(Date.now())); (await this.db.prepare('INSERT OR REPLACE INTO sessions(sid,data,expires) VALUES(?,?,?)').run(sid,JSON.stringify(data),Date.now()+8*3600000)); cb(); }catch(e){cb(e);} }
   async destroy(sid,cb=()=>{}) { try{(await this.db.prepare('DELETE FROM sessions WHERE sid=?').run(sid));cb();}catch(e){cb(e);} }
-  touch(sid,data,cb=()=>{}) { this.set(sid,data,cb); }
+  async touch(sid,_data,cb=()=>{}) {
+    try {
+      const now=Date.now();
+      await this.db.prepare('UPDATE sessions SET expires=? WHERE sid=? AND expires>?').run(now+8*3600000,sid,now);
+      cb();
+    }catch(error){cb(error);}
+  }
 }
 export function csrf(req,res,next) {
   if(!req.session.csrf) req.session.csrf=randomBytes(32).toString('hex');

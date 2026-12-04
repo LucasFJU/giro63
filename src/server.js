@@ -62,8 +62,8 @@ export async function createApp({dataDir=process.env.GIRO63_DATA_DIR||path.join(
     res.locals.user=req.session.userId?(await db.prepare('SELECT id,name,email,role FROM users WHERE id=? AND active=1').get(req.session.userId)):null;
     res.locals.path=req.path;res.locals.flash=req.session.flash||'';delete req.session.flash;
     res.locals.title='Notícias do Tocantins';res.locals.description='Giro63: notícias, cidades, cultura e perspectivas do Tocantins.';
-    res.locals.articleTags=[];res.locals.imageSuggestions=[];res.locals.allTags=await db.prepare('SELECT * FROM tags ORDER BY name').all();res.locals.tagFilter=String(req.query.tag||'');res.locals.metadata=null;res.locals.ads=[];
-    res.locals.editorialImage=media.get;res.locals.readingMinutes=readingMinutes;res.locals.shortPublication=shortPublication;res.locals.mostRead=(await popularArticles(db,Date.now(),req.path==='/'?40:5));
+    res.locals.articleTags=[];res.locals.imageSuggestions=[];res.locals.allTags=[];res.locals.tagFilter=String(req.query.tag||'');res.locals.metadata=null;res.locals.ads=[];
+    res.locals.editorialImage=media.get;res.locals.readingMinutes=readingMinutes;res.locals.shortPublication=shortPublication;res.locals.mostRead=[];
     next();
   });
   app.use(csrf);
@@ -74,7 +74,6 @@ export async function createApp({dataDir=process.env.GIRO63_DATA_DIR||path.join(
   (await mountPortal(app,{db,requireUser,editor,checkCsrf,flash}));
   app.use('/admin/publicidade',requireUser);
   (await mountAdvertising(app,{db,editor,checkCsrf,upload,saveImage,flash}));
-  const publicArticles=async ()=>(await db.prepare("SELECT * FROM articles WHERE status='published' ORDER BY published_at DESC,id DESC").all());
   const cityVolumes=()=>db.prepare("SELECT city,COUNT(*) AS total FROM articles WHERE status='published' AND COALESCE(archived_at,'')='' AND COALESCE(deleted_at,'')='' AND TRIM(city)<>'' GROUP BY city").all();
   app.get('/cidades',async(req,res)=>res.render('home-city-directory',{title:'Municípios do Tocantins',citiesRanked:tocantinsCityRank(await cityVolumes())}));
   app.get('/',async (req,res)=>{
@@ -89,7 +88,8 @@ export async function createApp({dataDir=process.env.GIRO63_DATA_DIR||path.join(
     FROM ranked WHERE recent<=140 OR in_category<=32 OR featured>0
     ORDER BY published_at DESC,id DESC`).all();
     const tagged=new Set(articles.filter(a=>a.is_regional||(!a.city&&a.local_source)).map(a=>String(a.id)));
-    res.render('home',originalHomeSections(articles,tagged,res.locals.mostRead,await cityVolumes()));
+    const mostRead=await popularArticles(db,Date.now(),40);
+    res.render('home',originalHomeSections(articles,tagged,mostRead,await cityVolumes()));
   });
   async function listing(req,res,{heading,where='1=1',params=[],intro=''}) {
     let page=Math.max(1,Math.min(100000,Number.parseInt(req.query.page)||1));const pageSize=12;
@@ -107,6 +107,7 @@ export async function createApp({dataDir=process.env.GIRO63_DATA_DIR||path.join(
   app.get('/editoria/:slug',async (req,res,next)=>{const cat=res.locals.categories.find(c=>c[0]===req.params.slug);if(!cat)return next();(await listing(req,res,{heading:cat[1],where:'category=?',params:[cat[0]],intro:'Contexto e informação sobre o que faz parte da sua vida.'}));});
   app.get('/cidade/:slug',async (req,res,next)=>{const city=res.locals.cities.find(c=>slugify(c)===req.params.slug);if(!city)return next();(await listing(req,res,{heading:city,where:'normalize_search(city)=normalize_search(?)',params:[city],intro:'As histórias que aproximam a sua cidade.'}));});
   app.get('/busca',async (req,res)=>{
+    res.locals.allTags=await db.prepare('SELECT * FROM tags ORDER BY name').all();
     const q=String(req.query.q||'').trim().slice(0,100),category=String(req.query.editoria||'').slice(0,100),city=String(req.query.cidade||'').slice(0,150),conditions=[],params=[];
     if(q){const escaped=q.replace(/[!%_]/g,'!$&');conditions.push("(normalize_search(title) LIKE normalize_search(?) ESCAPE '!' OR normalize_search(summary) LIKE normalize_search(?) ESCAPE '!' OR normalize_search(city) LIKE normalize_search(?) ESCAPE '!')");params.push(...Array(3).fill('%'+escaped+'%'));}
     if(category){conditions.push('category=?');params.push(category);}
@@ -119,8 +120,7 @@ export async function createApp({dataDir=process.env.GIRO63_DATA_DIR||path.join(
     res.locals.articleTags=await tagsFor(db,article.id);
     (await recordArticleRead(db,{method:req.method,session:req.session,sessionId:req.sessionID,user:res.locals.user,article}));res.locals.mostRead=(await popularArticles(db));
     const related=(await db.prepare("SELECT * FROM articles WHERE status='published' AND id<>? ORDER BY (category=?) DESC,published_at DESC LIMIT 4").all(article.id,article.category));
-    const url=`http://localhost:${process.env.PORT||3000}/noticia/${article.slug}`;
-    res.render('article',{title:article.title,description:article.summary,article,related,preview:false,metadata:{url,image:`http://localhost:${process.env.PORT||3000}${article.cover}`,type:'article'}});
+    res.render('article',{title:article.title,description:article.summary,article,related,preview:false});
   });
   const institutional={'sobre':['Sobre o Giro63','about'],'expediente':['Expediente','staff'],'politica-editorial':['Política editorial','editorial'],'contato':['Fale com a redação','contact'],'anuncie':['Sua marca no Giro63','advertise']};
   app.get('/pagina/:slug',(req,res,next)=>{const entry=institutional[req.params.slug];if(!entry)return next();res.render('institutional',{title:entry[0],heading:entry[0],kind:entry[1]});});

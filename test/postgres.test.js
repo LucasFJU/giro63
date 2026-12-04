@@ -27,7 +27,11 @@ test('PostgreSQL: parâmetros, schema privado, conflitos e sessões',async()=>{
     assert.equal((await db.prepare('SELECT * FROM settings WHERE key=?').get('name')).value,'Giro63');
     assert.equal((await db.prepare('SELECT normalize_search(?) AS value').get('SAÚDE E EDUCAÇÃO')).value,'saude e educacao');
     const store=new SQLiteSessionStore(db),call=(method,...args)=>new Promise((resolve,reject)=>store[method](...args,(error,result)=>error?reject(error):resolve(result)));
-    await call('set','session',{userId:1});await call('set','session',{userId:2});assert.equal((await call('get','session')).userId,2);await call('destroy','session');assert.equal(await call('get','session'),null);
+    await call('set','session',{userId:1});await call('set','session',{userId:2});assert.equal((await call('get','session')).userId,2);await call('touch','session',{userId:1});
+    assert.equal((await call('get','session')).userId,2);
+    await call('destroy','session');
+    await call('touch','session',{userId:2});
+    assert.equal(await call('get','session'),null);
     const now=new Date().toISOString();
     const a=await db.prepare('INSERT INTO articles(slug,title,category,city,status,created_at,updated_at,published_at) VALUES(?,?,?,?,?,?,?,?)').run('teste','Teste','cidades','Novo Acordo','published',now,now,now);
     assert.equal(typeof a.lastInsertRowid,'number');

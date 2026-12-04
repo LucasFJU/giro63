@@ -52,9 +52,12 @@ export async function mountPortal(app,{db,requireUser,editor,checkCsrf,flash}){
     await db.exec('CREATE TABLE IF NOT EXISTS audience_daily(day TEXT NOT NULL,path TEXT NOT NULL,views INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(day,path))');
     await db.exec('CREATE TABLE IF NOT EXISTS audience_deliveries(token_hash TEXT PRIMARY KEY,path TEXT NOT NULL,expires_at BIGINT NOT NULL,used INTEGER NOT NULL DEFAULT 0)');
   }
-  const tokenHash=value=>createHash('sha256').update(value).digest('hex');let lastCleanup='';
+  const tokenHash=value=>createHash('sha256').update(value).digest('hex');let lastCleanup='',lastExpiredCleanup=0;
   const cleanup=async (now=Date.now())=>{
-    await db.prepare('DELETE FROM audience_deliveries WHERE expires_at<=?').run(now);
+    if(now-lastExpiredCleanup>=60000){
+      await db.prepare('DELETE FROM audience_deliveries WHERE expires_at<=?').run(now);
+      lastExpiredCleanup=now;
+    }
     const today=dayInSaoPaulo(now);if(today!==lastCleanup){const limit=new Date(today+'T12:00:00Z');limit.setUTCFullYear(limit.getUTCFullYear()-1);(await db.prepare('DELETE FROM audience_daily WHERE day<?').run(limit.toISOString().slice(0,10)));lastCleanup=today;}
   };
   (await cleanup());
