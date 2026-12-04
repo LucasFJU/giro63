@@ -44,6 +44,13 @@ export async function createApp({dataDir=process.env.GIRO63_DATA_DIR||path.join(
   if(cloud)app.set('trust proxy',1);
   app.set('view engine','ejs'); app.set('views',path.join(root,'views')); app.disable('x-powered-by');
   app.use(helmet({contentSecurityPolicy:{directives:{defaultSrc:["'self'"],scriptSrc:["'self'"],styleSrc:["'self'"],imgSrc:["'self'",'data:','blob:',...(cloud?[media.publicOrigin]:[])],fontSrc:["'self'"],formAction:["'self'"],upgradeInsecureRequests:cloud?[]:null}},strictTransportSecurity:cloud?undefined:false}));
+  app.use('/admin',(req,res,next)=>{
+    const host=req.get('host')?.toLowerCase().replace(/:\d+$/,'').replace(/\.$/,'');
+    if(host!=='giro63.vercel.app')return next();
+    res.set('Cache-Control','no-store');
+    // Require a fresh GET at the protected hostname, including for old login forms.
+    return res.redirect(303,'https://www.portalgiro63.com.br'+req.originalUrl);
+  });
   app.use('/uploads',express.static(uploadDir,{dotfiles:'deny',setHeaders:res=>res.setHeader('X-Content-Type-Options','nosniff')}));
   app.use(express.static(path.join(root,'public'),{dotfiles:'deny'}));
   mountWeather(app);
