@@ -298,3 +298,19 @@ body.admin-body:has(.editorial-nav){padding-left:var(--g-nav)}
 
 .admin-body .form-sidebar{position:static;max-height:none;overflow:visible}
 .admin-body .rich-editor{margin-top:0}
+@media(max-width:720px){
+ .admin-body .article-manager tr{grid-template-columns:minmax(0,1fr)}
+ .admin-body .article-manager td{grid-column:1/-1;min-width:0;width:auto;overflow-wrap:break-word}
+ .admin-body .article-manager td .status{max-width:100%;white-space:normal;overflow-wrap:normal}
+ .admin-body .article-manager td .status::before{flex:none}
+ .admin-body .editor-toolbar{display:flex;flex-wrap:wrap;gap:6px;padding:8px}
+ .admin-body .editor-toolbar button{min-height:44px;min-width:44px;padding:8px 12px;touch-action:manipulation}
+ .admin-body .rich-editor{min-height:280px;padding:16px;font-size:18px;line-height:1.65;overflow-wrap:break-word}
+ .admin-body .editor-steps{display:flex;flex-wrap:wrap;gap:8px}
+ .admin-body .editor-steps a{min-height:44px;display:inline-flex;align-items:center}
+ .admin-body .form-card{min-width:0}
+}
+.admin-body .editor-toolbar button[aria-pressed=true]{background:#102b42;color:#fff}
+.editor-link-dialog{width:min(440px,calc(100vw - 32px));box-sizing:border-box;border:1px solid #c4d2de;border-radius:12px;padding:24px;color:#102b42}
+.editor-link-dialog::backdrop{background:rgba(9,30,48,.5)}
+.editor-link-dialog input{box-sizing:border-box;width:100%;min-height:44px;font-size:16px;margin:12px 0}
