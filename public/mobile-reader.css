@@ -1,0 +1,22 @@
+/* Mobile refinements: desktop composition stays unchanged. */
+@media(max-width:760px){
+ body:not(.admin-body) .site-header .nav-inner{display:block;position:relative}
+ .js-enabled body:not(.admin-body) .site-header .menu-toggle{display:flex;align-items:center;gap:10px;min-height:48px;padding:10px 14px;border:0;background:transparent;color:#fff;font:700 15px/1.4 var(--sans);cursor:pointer}
+ .js-enabled body:not(.admin-body) .site-header #nav-links{display:none!important}
+ .js-enabled body:not(.admin-body) .site-header #nav-links.is-open{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));position:absolute;top:100%;left:0;right:0;max-height:65dvh;overflow-y:auto;overflow-x:hidden;white-space:normal;gap:4px;padding:12px;background:#102a43;box-shadow:0 8px 16px #091e3033;z-index:45}
+ body:not(.admin-body) .site-header #nav-links>a{white-space:normal;min-width:0;min-height:48px;display:flex;align-items:center;padding:10px 12px;font-size:14px}
+ body:not(.admin-body) .article-body{font-size:18px;line-height:1.75}
+ body:not(.admin-body) .article-body p{font-size:inherit;line-height:inherit;margin-block:0 1.25em}
+ body:not(.admin-body) #tocantins .original-city-pills button,body:not(.admin-body) .original-weather-pills button,body:not(.admin-body) [data-city-results] button{min-height:44px;min-width:44px;padding:10px 13px;font-size:13px}
+ body:not(.admin-body) #regional-query{min-height:44px;font-size:16px}
+ body:not(.admin-body) .giro-header-search button{min-width:44px;min-height:44px}
+ body:not(.admin-body) .home-main .featured-link{min-height:460px;padding:24px 20px}
+ body:not(.admin-body) .home-main .featured-content h2{font-size:clamp(25px,6.4vw,31px);line-height:1.18;letter-spacing:-.025em;margin:12px 0}
+ body:not(.admin-body) .home-main .featured-content p{font-size:14px;line-height:1.55;margin:12px 0}
+ body:not(.admin-body) .home-main .featured-byline{margin-top:16px;padding-top:12px}
+}
+@media(max-width:600px){
+ body:not(.admin-body) .home-main .home-latest .news-grid{grid-template-columns:minmax(0,1fr);gap:28px}
+ body:not(.admin-body) .home-main .home-latest .news-card h3{font-size:24px;line-height:1.3}
+ body:not(.admin-body) .home-main .home-latest .news-card p{font-size:15px;line-height:1.65}
+}
