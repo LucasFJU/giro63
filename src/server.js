@@ -1,3 +1,4 @@
+import {mountGoogleAccess} from './google-access.js';
 import {mountWeather} from './weather.js';
 import {waitUntil} from '@vercel/functions';
 import {mountInstagram} from './instagram.js';
@@ -73,6 +74,7 @@ export async function createApp({dataDir=process.env.GIRO63_DATA_DIR||path.join(
     res.locals.editorialImage=media.get;res.locals.readingMinutes=readingMinutes;res.locals.shortPublication=shortPublication;res.locals.mostRead=[];
     next();
   });
+  mountGoogleAccess(app,{db});
   app.use(csrf);
   app.use('/admin',(req,res,next)=>{res.set('Cache-Control','no-store');next();});
   const requireUser=(req,res,next)=>res.locals.user?next():res.redirect('/admin/login');
